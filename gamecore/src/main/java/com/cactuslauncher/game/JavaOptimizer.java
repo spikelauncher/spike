@@ -162,10 +162,12 @@ public final class JavaOptimizer {
             LOG.log(System.Logger.Level.WARNING, "Не удалось получить сведения об ОЗУ из JVM.", e);
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (total == 0 || available == 0) {
-            long[] fallback = systemMemory(os);
-            if (total == 0) total = fallback[0];
-            if (available == 0) available = fallback[1];
+        boolean linux = os.contains("linux");
+        if (linux || total == 0 || available == 0) {
+            long[] system = systemMemory(os);
+            if (linux) available = linuxAvailableMemory(total, available, system[0], system[1]);
+            else if (available == 0) available = system[1];
+            if (total == 0) total = system[0];
         }
         if (total > 0 && available > total) available = total;
         int processors = Math.max(1, Runtime.getRuntime().availableProcessors());
@@ -276,6 +278,11 @@ public final class JavaOptimizer {
         } catch (RuntimeException ignored) {
         }
         return 8;
+    }
+
+    static long linuxAvailableMemory(long jvmTotal, long jvmFree, long systemTotal, long systemAvailable) {
+        if (systemAvailable > 0 && (jvmTotal == 0 || systemTotal > 0 && jvmTotal >= systemTotal)) return systemAvailable;
+        return jvmFree;
     }
 
     private static long[] systemMemory(String os) {

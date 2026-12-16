@@ -74,6 +74,20 @@ class MinecraftLaunchRegressionTest {
     }
 
     @Test
+    void linuxUsesReclaimableMemoryUnlessTheJvmHasALowerLimit() {
+        long total = 1973 * MIB;
+        long free = 100 * MIB;
+        long available = 1444 * MIB;
+        assertEquals(available, JavaOptimizer.linuxAvailableMemory(total, free, total, available));
+        assertEquals(available, JavaOptimizer.linuxAvailableMemory(0, 0, total, available));
+        assertEquals(free, JavaOptimizer.linuxAvailableMemory(1024 * MIB, free, total, available));
+        assertEquals(free, JavaOptimizer.linuxAvailableMemory(total, free, 0, 0));
+
+        var machine = new JavaOptimizer.Machine(total, available, 2, "CPU", "GPU", "21");
+        assertEquals(722, JavaOptimizer.recommendedHeapMiB(machine));
+    }
+
+    @Test
     void gameOutputKeepsWarningsAndDrainsEvenWhenLogCannotBeOpened() throws Exception {
         var fixture = temp.resolve("Output.java");
         Files.writeString(fixture, """

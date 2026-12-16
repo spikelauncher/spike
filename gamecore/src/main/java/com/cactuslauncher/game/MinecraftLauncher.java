@@ -164,8 +164,8 @@ public final class MinecraftLauncher {
         Files.writeString(launchLog, "Настройки запуска Java: heap=" + optimization.heapMiB() + " МиБ, GC="
                         + optimization.collector() + ", модов=" + optimization.modJarCount() + ", CPU="
                         + optimization.machine().processorName() + ", GPU=" + optimization.machine().graphicsName()
-                        + ", RAM=" + Math.max(0, optimization.machine().totalMemoryBytes() / (1024L * 1024L * 1024L))
-                        + " ГБ, флаги=" + (selectedOptimizationArguments.isEmpty() ? "нет" : String.join(" ", selectedOptimizationArguments))
+                        + ", RAM=" + Math.max(0, optimization.machine().totalMemoryBytes() / (1024L * 1024L))
+                        + " МиБ, флаги=" + (selectedOptimizationArguments.isEmpty() ? "нет" : String.join(" ", selectedOptimizationArguments))
                         + (compatible.rejected().isEmpty() ? "" : ", JVM не приняла=" + String.join(" ", compatible.rejected())) + "\n",
                 StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         SystemBoost.beforeLaunch(executable);
