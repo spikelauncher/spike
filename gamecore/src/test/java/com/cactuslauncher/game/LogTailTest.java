@@ -28,7 +28,7 @@ class LogTailTest {
         assertEquals(List.of("first", "second"), chunk.lines());
         assertFalse(chunk.reset());
         append(file, "ial\nthird\n");
-        var next = LogTail.read(file, chunk.nextOffset(), 1024);
+        var next = LogTail.read(file, chunk.nextOffset(), 1024, chunk.checkpoint());
         assertEquals(List.of("partial", "third"), next.lines());
         assertEquals(Files.size(file), next.nextOffset());
         assertTrue(LogTail.read(file, next.nextOffset(), 1024).lines().isEmpty());
@@ -42,6 +42,32 @@ class LogTailTest {
         var chunk = LogTail.read(file, offset, 1024);
         assertTrue(chunk.reset());
         assertEquals(List.of("new"), chunk.lines());
+    }
+
+    @Test
+    void replacementAtTheSameLengthRestartsFromBeginning() throws Exception {
+        Path file = log("old log line\n");
+        var prior = LogTail.read(file, 0, 1024);
+        Path replacement = Files.writeString(temp.resolve("replacement.log"), "new log line\n");
+        Files.move(replacement, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        var chunk = LogTail.read(file, prior.nextOffset(), 1024, prior.checkpoint());
+        assertTrue(chunk.reset());
+        assertEquals(List.of("new log line"), chunk.lines());
+        assertEquals(prior.nextOffset(), chunk.nextOffset());
+        assertNotEquals(prior.checkpoint(), chunk.checkpoint());
+    }
+
+    @Test
+    void rewrittenLogWithAnUnchangedHeaderDoesNotAppendStaleRows() throws Exception {
+        String header = "common start options\n".repeat(12);
+        Path file = log(header + "old line\n");
+        var prior = LogTail.read(file, 0, 1024);
+        log(header + "new line\nnext line\n");
+
+        var chunk = LogTail.read(file, prior.nextOffset(), 1024, prior.checkpoint());
+        assertTrue(chunk.reset());
+        assertEquals(List.of("new line", "next line"), chunk.lines().subList(12, 14));
     }
 
     @Test

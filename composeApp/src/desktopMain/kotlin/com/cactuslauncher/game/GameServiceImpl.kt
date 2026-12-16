@@ -596,9 +596,9 @@ class GameServiceImpl(
             else try { ModBackups.confirmLatest(buildStore.folder(id)) } catch (e: Exception) { reportError("mod-backup-confirm", e) }
         }, java.util.concurrent.CompletableFuture.delayedExecutor(1, java.util.concurrent.TimeUnit.SECONDS))
     }
-    override suspend fun buildLogChunk(id: String, offset: Long): com.cactuslauncher.model.LogChunk = withContext(Dispatchers.IO) {
-        val chunk = buildStore.readLogChunk(id, offset, 1024 * 1024)
-        com.cactuslauncher.model.LogChunk(chunk.lines(), chunk.nextOffset(), chunk.reset())
+    override suspend fun buildLogChunk(id: String, offset: Long, checkpoint: Long): com.cactuslauncher.model.LogChunk = withContext(Dispatchers.IO) {
+        val chunk = buildStore.readLogChunk(id, offset, 1024 * 1024, checkpoint)
+        com.cactuslauncher.model.LogChunk(chunk.lines(), chunk.nextOffset(), chunk.reset(), chunk.checkpoint())
     }
     private val errorLog = ProfileStore.defaultFile().resolveSibling("launcher-errors.log")
     override fun reportError(context: String, error: Throwable) {

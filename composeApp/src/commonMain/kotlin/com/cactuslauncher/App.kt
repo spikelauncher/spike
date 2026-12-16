@@ -205,7 +205,10 @@ fun App(
     LaunchedEffect(navigation.dest, builds.loaded) {
         if (navigation.dest == Dest.Builds && builds.loaded) builds.pollRunning()
     }
-    LaunchedEffect(logs.buildId) { logs.buildId?.let { logs.follow(it) } }
+    val visibleLogBuildId = logs.buildId?.takeIf {
+        navigation.dest == Dest.Builds && navigation.newsArticle == null && builds.selectedBuild?.id == it
+    }
+    LaunchedEffect(visibleLogBuildId) { visibleLogBuildId?.let { logs.follow(it) } }
     LaunchedEffect(navigation.settingsOpen, builds.selectedBuild?.id) {
         if (navigation.settingsOpen || builds.selectedBuild != null) settings.loadJavaOptimizationInfo()
     }
@@ -368,8 +371,8 @@ fun App(
                                 lines = logs.lines,
                                 loading = logs.loading,
                                 error = logs.error,
-                                diagnosis = logs.diagnosis,
-                                diagnosisLoading = logs.diagnosisLoading,
+                                diagnosis = logs.diagnosis(buildDetail.id),
+                                diagnosisLoading = logs.diagnosisLoading(buildDetail.id),
                                 recoveryBusy = logs.recoveryBusy,
                                 recoveryMessage = logs.recoveryMessage,
                                 onBack = { logs.buildId = null },
@@ -641,8 +644,8 @@ fun App(
                     CrashHelperDialog(
                         build = failedBuild,
                         message = message,
-                        diagnosis = logs.diagnosis,
-                        diagnosisLoading = logs.diagnosisLoading,
+                        diagnosis = logs.diagnosis(buildId),
+                        diagnosisLoading = logs.diagnosisLoading(buildId),
                         recoveryBusy = logs.recoveryBusy,
                         recoveryMessage = logs.recoveryMessage,
                         canRollback = messages.launchFailureRollback,

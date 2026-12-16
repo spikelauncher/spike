@@ -36,7 +36,7 @@ interface GameService {
     /** Builds whose game process exited with an error since the last call: build id to a Russian message. */
     suspend fun takeLaunchFailures(): List<Pair<String, String>>
     /** Complete log lines appended after [offset]; pass the returned nextOffset on the next call. */
-    suspend fun buildLogChunk(id: String, offset: Long): com.cactuslauncher.model.LogChunk
+    suspend fun buildLogChunk(id: String, offset: Long, checkpoint: Long = -1): com.cactuslauncher.model.LogChunk
     /** Records a background failure (stderr and launcher-errors.log); never throws. */
     fun reportError(context: String, error: Throwable)
     suspend fun diagnoseBuild(id: String): com.cactuslauncher.model.CrashDiagnosis

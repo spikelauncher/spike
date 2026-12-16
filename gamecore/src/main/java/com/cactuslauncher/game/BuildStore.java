@@ -200,8 +200,8 @@ public final class BuildStore {
     }
 
     /** Complete log lines appended since {@code offset}; see {@link LogTail}. */
-    public synchronized LogTail.Chunk readLogChunk(String id, long offset, int maxBytes) throws IOException {
-        return LogTail.read(logFile(id), offset, maxBytes);
+    public synchronized LogTail.Chunk readLogChunk(String id, long offset, int maxBytes, long checkpoint) throws IOException {
+        return LogTail.read(logFile(id), offset, maxBytes, checkpoint);
     }
 
     private Path instancesDirectory(Build build) {
