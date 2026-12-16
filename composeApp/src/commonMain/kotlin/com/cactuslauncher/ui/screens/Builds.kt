@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -244,18 +247,15 @@ private fun Toolbar(placeholder: String, action: String, query: String, onAction
 }
 
 @Composable
-private fun ColumnScope.ListCard(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .weight(1f)
+private fun ColumnScope.ListCard(content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxWidth().weight(1f)
             .softShadow(RoundedCornerShape(20.dp), elevation = 8.dp, color = Color(0x14000000))
             .clip(RoundedCornerShape(20.dp))
             .background(C.surface)
-            .padding(8.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = { content() },
+        content = content,
     )
 }
 
@@ -267,10 +267,10 @@ private fun ColumnScope.PacksTab(packs: List<InstalledResourcePack>, loading: Bo
         Toolbar("Поиск ресурспаков", "Добавить ресурспак", query, onAction = onImport) { query = it }
         ListCard {
             when {
-                loading -> T("Читаем папку ресурспаков…", 14, C.text2, lineHeight = 20, modifier = Modifier.padding(24.dp))
-                error != null -> T(error, 14, C.danger, lineHeight = 20, modifier = Modifier.padding(24.dp))
-                packs.isEmpty() -> T("В этой сборке пока нет ZIP-ресурспаков.", 14, C.text2, lineHeight = 20, modifier = Modifier.padding(24.dp))
-                else -> visiblePacks.forEach { pack ->
+                loading -> item { T("Читаем папку ресурспаков…", 14, C.text2, lineHeight = 20, modifier = Modifier.padding(24.dp)) }
+                error != null -> item { T(error, 14, C.danger, lineHeight = 20, modifier = Modifier.padding(24.dp)) }
+                packs.isEmpty() -> item { T("В этой сборке пока нет ZIP-ресурспаков.", 14, C.text2, lineHeight = 20, modifier = Modifier.padding(24.dp)) }
+                else -> items(visiblePacks, key = { it.fileName }) { pack ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(C.accentSoft), contentAlignment = Alignment.Center) { T("ZIP", 11, C.accent, FontWeight.Bold, lineHeight = 14) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -5,9 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -145,35 +144,41 @@ fun NewsReader(article: NewsArticle, loadImage: suspend (String) -> ImageBitmap?
             T("←  Все новости", 15, C.readerGreen, FontWeight.SemiBold, lineHeight = 19,
                 modifier = Modifier.buttonClickNoRipple(onBack))
         }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(40.dp),
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.width(720.dp)
-                    .background(if (winter) C.readerBg.copy(alpha = 0.94f) else Color.Transparent, RoundedCornerShape(16.dp))
-                    .padding(if (winter) 24.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.readerGreenTag)
-                        .padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        T(article.badge, 12, C.readerGreenTagText, FontWeight.Medium, lineHeight = 15)
+            val hasLinks = article.links.isNotEmpty()
+            item(key = "header") {
+                NewsReaderSection(winter, first = true, last = article.banners.isEmpty() && article.body.isEmpty() && !hasLinks) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.readerGreenTag)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)) {
+                            T(article.badge, 12, C.readerGreenTagText, FontWeight.Medium, lineHeight = 15)
+                        }
+                        T(article.title, 40, C.readerInk, FontWeight.SemiBold, lineHeight = 48)
+                        T(article.summary, 19, C.readerLede, lineHeight = 25)
+                        if (article.byline.isNotBlank()) T(article.byline, 13, C.readerMuted, lineHeight = 16)
                     }
-                    T(article.title, 40, C.readerInk, FontWeight.SemiBold, lineHeight = 48)
-                    T(article.summary, 19, C.readerLede, lineHeight = 25)
-                    if (article.byline.isNotBlank()) T(article.byline, 13, C.readerMuted, lineHeight = 16)
                 }
-                article.banners.forEach { url ->
+            }
+            itemsIndexed(article.banners, key = { index, _ -> "banner:$index" }) { index, url ->
+                NewsReaderSection(winter, last = index == article.banners.lastIndex && article.body.isEmpty() && !hasLinks) {
                     NewsImage(url, loadImage, Modifier.fillMaxWidth().aspectRatio(2.25f).clip(RoundedCornerShape(24.dp)))
                 }
-                article.body.forEach { block ->
+            }
+            itemsIndexed(article.body, key = { index, _ -> "body:$index" }) { index, block ->
+                NewsReaderSection(winter, last = index == article.body.lastIndex && !hasLinks) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (block.title.isNotBlank()) T(block.title, 20, C.readerInk, FontWeight.SemiBold, lineHeight = 25)
-                        block.text.split("\n\n").forEach { T(it, 17, C.readerBody, lineHeight = 24) }
+                        val paragraphs = remember(block.text) { block.text.split("\n\n") }
+                        paragraphs.forEach { T(it, 17, C.readerBody, lineHeight = 24) }
                     }
                 }
-                if (article.links.isNotEmpty()) {
+            }
+            if (hasLinks) item(key = "links") {
+                NewsReaderSection(winter, last = true) {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.readerCard).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -196,6 +201,20 @@ fun NewsReader(article: NewsArticle, loadImage: suspend (String) -> ImageBitmap?
             }
         }
     }
+}
+
+@Composable
+private fun NewsReaderSection(winter: Boolean, last: Boolean, first: Boolean = false, content: @Composable () -> Unit) {
+    val width = Modifier.width(720.dp)
+    val panel = if (winter) {
+        val top = if (first) 16.dp else 0.dp
+        val bottom = if (last) 16.dp else 0.dp
+        width.background(C.readerBg.copy(alpha = 0.94f), RoundedCornerShape(top, top, bottom, bottom))
+            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = if (last) 24.dp else 0.dp)
+    } else {
+        width.padding(top = if (first) 0.dp else 24.dp)
+    }
+    Box(panel, propagateMinConstraints = true) { content() }
 }
 
 @Composable
