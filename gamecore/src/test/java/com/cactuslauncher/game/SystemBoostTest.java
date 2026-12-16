@@ -36,11 +36,17 @@ class SystemBoostTest {
     }
 
     @Test
-    void savedPreferenceDefaultsToOn() throws Exception {
-        var store = new LauncherPreferencesStore(java.nio.file.Files.createTempDirectory("boost").resolve("p.properties"));
+    void systemBoostDefaultsToOnAndFpsMonitorRequiresOptIn() throws Exception {
+        var file = java.nio.file.Files.createTempDirectory("boost").resolve("p.properties");
+        var store = new LauncherPreferencesStore(file);
         store.save(new LauncherPreferencesStore.Preferences(true, true, 4, 4, true, true, true, true, true, false, false, true,
                 "1920 × 1080", "/games", "dark"));
         assertTrue(store.load().systemBoost());
+        assertFalse(store.load().fpsMonitor());
+        String defaults = java.nio.file.Files.readString(file);
+        java.nio.file.Files.writeString(file, defaults.replace("fpsMonitor=false", ""));
+        assertFalse(store.load().fpsMonitor());
+        java.nio.file.Files.writeString(file, defaults.replace("fpsMonitor=false", "fpsMonitor=true"));
         assertTrue(store.load().fpsMonitor());
     }
 }

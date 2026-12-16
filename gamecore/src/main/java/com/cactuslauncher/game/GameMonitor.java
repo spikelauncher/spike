@@ -35,7 +35,7 @@ public final class GameMonitor implements Runnable {
 
     record Sample(int fps, long heapUsed, long heapMax, long gcMillis, long uptimeMillis) {}
 
-    private static volatile boolean enabled = true;
+    private static volatile boolean enabled;
     private final Process game;
     private final Path root;
     private final Path status;

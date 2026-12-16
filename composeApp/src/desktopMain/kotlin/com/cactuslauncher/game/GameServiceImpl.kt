@@ -425,7 +425,7 @@ class GameServiceImpl(
     override suspend fun loadPreferences() = withContext(Dispatchers.IO) {
         val loaded = preferencesStore.load()
         SystemBoost.setEnabled(loaded?.systemBoost() ?: true)
-        GameMonitor.setEnabled(loaded?.fpsMonitor() ?: true)
+        GameMonitor.setEnabled(loaded?.fpsMonitor() ?: false)
         SystemBoost.restoreIdle()
         loaded?.let {
             menuMusicPack = it.menuMusicPack()

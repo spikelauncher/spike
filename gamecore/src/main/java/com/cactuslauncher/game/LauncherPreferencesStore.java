@@ -52,7 +52,7 @@ public final class LauncherPreferencesStore {
                            boolean ghostModeIntroSeen, boolean horizonEnabled, boolean horizonAutoUpdate) {
             this(setupComplete, showPlayer, parallelDownloads, memoryGb, automaticMemory, autoJavaOptimization, ghostMode, fullscreen,
                     autoUpdate, advancedMode, translateModDescriptions, modAntivirusEnabled, resolution, folder, theme,
-                    launcherMusic, menuMusicPack, playerMode, radioEnabled, ghostModeIntroSeen, horizonEnabled, horizonAutoUpdate, true, true);
+                    launcherMusic, menuMusicPack, playerMode, radioEnabled, ghostModeIntroSeen, horizonEnabled, horizonAutoUpdate, true, false);
         }
         public Preferences(boolean setupComplete, boolean showPlayer, int parallelDownloads, int memoryGb, boolean automaticMemory,
                            boolean autoJavaOptimization, boolean ghostMode, boolean fullscreen, boolean autoUpdate, boolean advancedMode,
@@ -123,7 +123,7 @@ public final class LauncherPreferencesStore {
                     optionalBool(values, "radioEnabled", false),
                     optionalBool(values, "ghostModeIntroSeen", false),
                     optionalBool(values, "horizonEnabled", false), optionalBool(values, "horizonAutoUpdate", false),
-                    optionalBool(values, "systemBoost", true), optionalBool(values, "fpsMonitor", true), seasonalTheme);
+                    optionalBool(values, "systemBoost", true), optionalBool(values, "fpsMonitor", false), seasonalTheme);
         } catch (RuntimeException e) {
             throw new IOException("Файл настроек повреждён. Исходный файл сохранён.", e);
         }

@@ -30,7 +30,7 @@ class LauncherSettings(gameDir: String) {
     var horizonEnabled by mutableStateOf(false)
     var horizonAutoUpdate by mutableStateOf(false)
     var systemBoost by mutableStateOf(true)
-    var fpsMonitor by mutableStateOf(true)
+    var fpsMonitor by mutableStateOf(false)
 
 
     fun resolvedSeasonalTheme(automaticTheme: String): String =
@@ -96,7 +96,7 @@ class LauncherSettings(gameDir: String) {
         horizonEnabled = false
         horizonAutoUpdate = false
         systemBoost = true
-        fpsMonitor = true
+        fpsMonitor = false
     }
 
     fun resetGhostMode() {
