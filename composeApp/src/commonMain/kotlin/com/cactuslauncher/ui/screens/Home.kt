@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,43 +45,55 @@ fun HomeScreen(
     onOpenBuild: (LauncherBuild) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val visible by remember(builds) { derivedStateOf { builds.filter { it.name.contains(query.trim(), true) } } }
+    val rows by remember(builds) {
+        derivedStateOf {
+            val term = query.trim()
+            val visible = if (term.isEmpty()) builds else builds.filter { it.name.contains(term, ignoreCase = true) }
+            visible.chunked(3)
+        }
+    }
     val featured = builds.firstOrNull()
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(40.dp),
-        verticalArrangement = Arrangement.spacedBy(32.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            T("Главная", 32, C.text1, FontWeight.SemiBold, lineHeight = 39)
-            SearchBox(query, { query = it }, "Поиск сборок", Modifier.width(240.dp), fill = C.fill, height = 36.dp, radius = 10.dp)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(40.dp)) {
+        item(key = "header") {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T("Главная", 32, C.text1, FontWeight.SemiBold, lineHeight = 39)
+                SearchBox(query, { query = it }, "Поиск сборок", Modifier.width(240.dp), fill = C.fill, height = 36.dp, radius = 10.dp)
+            }
         }
 
         if (query.isBlank() || builds.isEmpty()) {
-            FeaturedBuild(featured, onOpenBuilds, onOpenBuild)
-
-            featuredNews.forEach { post ->
-                NewsBanner(post, loadNewsImage, compact = true) { onOpenNews(post) }
+            item(key = "featured") {
+                Box(Modifier.padding(top = 32.dp)) { FeaturedBuild(featured, onOpenBuilds, onOpenBuild) }
+            }
+            items(featuredNews, key = { "news:${it.id}" }) { post ->
+                Box(Modifier.padding(top = 32.dp)) { NewsBanner(post, loadNewsImage, compact = true) { onOpenNews(post) } }
             }
         }
 
         if (builds.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            item(key = "recent-header") {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 32.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     T("Ваши сборки", 20, C.text1, lineHeight = 24)
                     T("Все сборки →", 14, C.accent, lineHeight = 18, modifier = Modifier.buttonClickNoRipple(onOpenBuilds))
                 }
-                visible.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        row.forEach { build -> RecentCard(build, Modifier.weight(1f)) { onOpenBuild(build) } }
-                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-                    }
+            }
+            items(rows, key = { "builds:${it.first().id}" }) { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    row.forEach { build -> RecentCard(build, Modifier.weight(1f)) { onOpenBuild(build) } }
+                    repeat(3 - row.size) { Box(Modifier.weight(1f)) }
                 }
-                if (visible.isEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            if (rows.isEmpty()) {
+                item(key = "recent-empty") {
+                    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         T("Сборки не найдены. Попробуйте другое название.", 14, C.text2, lineHeight = 20)
                         T("Сбросить поиск", 14, C.accent, lineHeight = 18, modifier = Modifier.buttonClickNoRipple { query = "" })
                     }

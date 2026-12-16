@@ -80,18 +80,27 @@ class GameServiceImpl(
     override suspend fun prepareHorizon(path: String, javaHome: String, onProgress: (HorizonProgress) -> Unit) = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
         horizon.prepare(path, javaHome) { onProgress(HorizonProgress(it.message(), it.fraction())) }
     }
-    private fun List<BuildStore.Build>.uiBuilds() = map {
-        val folder = buildStore.folder(it.id())
-        val artwork = if (it.icon() == "custom") runCatching {
+    private fun List<BuildStore.Build>.uiBuilds(): List<com.cactuslauncher.model.LauncherBuild> {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        return map { build ->
+            uiBuild(build, now, zone)
+        }
+    }
+
+    private fun uiBuild(build: BuildStore.Build, now: Long, zone: java.time.ZoneId): com.cactuslauncher.model.LauncherBuild {
+        val location = buildStore.location(build)
+        val folder = location.folder()
+        val artwork = if (build.icon() == "custom") runCatching {
             BuildIcons.read(folder)?.let { data -> org.jetbrains.skia.Image.makeFromEncoded(data).toComposeImageBitmap() }
         }.getOrNull() else null
         val stats = Playtime(folder).read()
-        val lastPlayed = lastPlayedText(maxOf(buildStore.lastLaunched(it.id()), stats.lastPlayedMillis()))
-        val zone = java.time.ZoneId.systemDefault()
-        com.cactuslauncher.model.LauncherBuild(it.id(), it.name(), it.version(), it.loader(), lastPlayed, LoaderInstaller.installed(folder, it.loader(), it.version()), it.icon(), artwork,
+        val lastPlayed = lastPlayedText(maxOf(location.lastLaunched(), stats.lastPlayedMillis()))
+        return com.cactuslauncher.model.LauncherBuild(build.id(), build.name(), build.version(), build.loader(),
+            lastPlayed, LoaderInstaller.installed(folder, build.loader(), build.version()), build.icon(), artwork,
             playtime = Playtime.duration(stats.totalMillis()),
-            playSummary = Playtime.summary(stats, System.currentTimeMillis(), zone).ifBlank { lastPlayed },
-            autoUpdateMods = it.autoUpdateMods())
+            playSummary = Playtime.summary(stats, now, zone).ifBlank { lastPlayed },
+            autoUpdateMods = build.autoUpdateMods())
     }
     private fun lastPlayedText(millis: Long): String = if (millis <= 0) "Ещё не запускалась" else
         java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm").format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))

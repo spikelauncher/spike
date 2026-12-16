@@ -12,6 +12,8 @@ public final class BuildStore {
         }
         public Build(String id, String name, String version, String loader, String icon) { this(id, name, version, loader, icon, false); }
     }
+    public record BuildLocation(Path folder, long lastLaunched) {}
+
     private final Path file;
     private final Path directory;
 
@@ -128,11 +130,20 @@ public final class BuildStore {
     }
 
     public synchronized Path folder(String id) throws IOException {
-        Build build = require(load(), id);
+        return Files.createDirectories(instancesFolder(require(load(), id)));
+    }
+
+    public BuildLocation location(Build build) throws IOException {
+        Path folder = instancesFolder(build);
+        return new BuildLocation(folder, lastLaunchedIn(folder));
+    }
+
+    private Path instancesFolder(Build build) throws IOException {
+        String id = build.id();
+        if (!UUID.fromString(id).toString().equals(id)) throw new IllegalArgumentException("Некорректный ID сборки.");
         Path directory = instancesDirectory(build);
         Path folder = directory.resolve(id);
         if (Files.isSymbolicLink(directory) || Files.isSymbolicLink(folder)) throw new IOException("Папка сборки не должна быть символической ссылкой.");
-        Files.createDirectories(folder);
         return folder;
     }
 
@@ -146,7 +157,13 @@ public final class BuildStore {
     /** Epoch millis of the last launch attempt, or 0 if the build was never launched. */
     public synchronized long lastLaunched(String id) {
         try {
-            Path marker = instancesDirectory(require(load(), id)).resolve(id).resolve(".cactus-last-launch");
+            return lastLaunchedIn(instancesFolder(require(load(), id)));
+        } catch (IOException | IllegalArgumentException ignored) { return 0; }
+    }
+
+    private static long lastLaunchedIn(Path folder) {
+        try {
+            Path marker = folder.resolve(".cactus-last-launch");
             if (Files.isSymbolicLink(marker) || !Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) return 0;
             return Long.parseLong(Files.readString(marker).trim());
         } catch (IOException | IllegalArgumentException ignored) { return 0; }

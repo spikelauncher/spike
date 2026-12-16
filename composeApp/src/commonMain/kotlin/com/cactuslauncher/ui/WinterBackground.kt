@@ -27,7 +27,12 @@ import kotlin.time.TimeSource
 @Composable
 fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Boolean = true) {
     val tick = remember { mutableIntStateOf(0) }
-    LaunchedEffect(animate) {
+    val updateInterval = when (LocalMotionQuality.current) {
+        MotionQuality.Full -> 80.milliseconds
+        MotionQuality.Balanced -> 120.milliseconds
+        MotionQuality.Reduced -> 160.milliseconds
+    }
+    LaunchedEffect(animate, updateInterval) {
         if (!animate) return@LaunchedEffect
         val motionScale = currentCoroutineContext()[MotionDurationScale]
         snapshotFlow { motionScale?.scaleFactor ?: 1f }.collectLatest { scale ->
@@ -39,7 +44,7 @@ fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Bool
             val initialTick = tick.intValue
             val tickInterval = 80.milliseconds
             while (currentCoroutineContext().isActive) {
-                delay(tickInterval)
+                delay(updateInterval)
                 val elapsedTicks = start.elapsedNow() / tickInterval / scale
                 tick.intValue = ((initialTick + elapsedTicks) % WINTER_LOOP_TICKS).toInt()
             }
@@ -54,7 +59,7 @@ fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Bool
             Color(0xFFEAF0F3), Color(0xFFF7F9FA), Color(0xFFC5D5D8), Color(0xFFD3E3ED),
         )
     }
-    val snow = if (dark) Color(0x557D99AB) else Color(0x55788F9E)
+    val snow = if (dark) Color(0x997D99AB) else Color(0x99788F9E)
     Canvas(modifier.drawWithCache {
         val pixel = 4.dp.toPx().roundToInt().coerceAtLeast(1).toFloat()
         val columns = ceil(size.width / pixel).toInt().coerceAtLeast(1)

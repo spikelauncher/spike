@@ -277,7 +277,7 @@ fun App(
                 WinterBackground(
                     modifier = Modifier.fillMaxSize(),
                     dark = darkTheme,
-                    animate = windowActive && richMotion && !navigation.settingsOpen && !profiles.open,
+                    animate = windowActive && !navigation.settingsOpen && !profiles.open,
                 )
             }
             if (settings.settingsReady && !settings.firstSetupOpen) Row(Modifier.fillMaxSize()) {

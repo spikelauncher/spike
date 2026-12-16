@@ -15,7 +15,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlin.time.TimeSource
 
 internal enum class MotionQuality { Full, Balanced, Reduced }
-internal val LocalMotionQuality = staticCompositionLocalOf { MotionQuality.Full }
+internal val LocalMotionQuality = compositionLocalOf { MotionQuality.Full }
 
 /** Resource hints only select the initial mode. Actual frame delivery can override it. */
 internal fun initialMotionQuality(processors: Int, physicalMemoryBytes: Long?, softwareRenderer: Boolean): MotionQuality =
