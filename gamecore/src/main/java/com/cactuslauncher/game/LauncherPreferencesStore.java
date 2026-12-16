@@ -33,7 +33,18 @@ public final class LauncherPreferencesStore {
             boolean horizonEnabled,
             boolean horizonAutoUpdate,
             boolean systemBoost,
-            boolean fpsMonitor) {
+            boolean fpsMonitor,
+            String seasonalTheme) {
+        public Preferences(boolean setupComplete, boolean showPlayer, int parallelDownloads, int memoryGb, boolean automaticMemory,
+                           boolean autoJavaOptimization, boolean ghostMode, boolean fullscreen, boolean autoUpdate, boolean advancedMode,
+                           boolean translateModDescriptions, boolean modAntivirusEnabled, String resolution, String folder, String theme,
+                           boolean launcherMusic, boolean menuMusicPack, String playerMode, boolean radioEnabled,
+                           boolean ghostModeIntroSeen, boolean horizonEnabled, boolean horizonAutoUpdate, boolean systemBoost, boolean fpsMonitor) {
+            this(setupComplete, showPlayer, parallelDownloads, memoryGb, automaticMemory, autoJavaOptimization, ghostMode, fullscreen,
+                    autoUpdate, advancedMode, translateModDescriptions, modAntivirusEnabled, resolution, folder, theme,
+                    launcherMusic, menuMusicPack, playerMode, radioEnabled, ghostModeIntroSeen, horizonEnabled, horizonAutoUpdate,
+                    systemBoost, fpsMonitor, "auto");
+        }
         public Preferences(boolean setupComplete, boolean showPlayer, int parallelDownloads, int memoryGb, boolean automaticMemory,
                            boolean autoJavaOptimization, boolean ghostMode, boolean fullscreen, boolean autoUpdate, boolean advancedMode,
                            boolean translateModDescriptions, boolean modAntivirusEnabled, String resolution, String folder, String theme,
@@ -72,6 +83,8 @@ public final class LauncherPreferencesStore {
 
     public static final java.util.List<String> THEMES = java.util.List.of("system", "light", "dark");
 
+    private static final java.util.List<String> SEASONAL_THEMES = java.util.List.of("auto", "off", "winter");
+
     private final Path file;
 
     public LauncherPreferencesStore(Path file) {
@@ -92,6 +105,8 @@ public final class LauncherPreferencesStore {
             String folder = required(values, "folder");
              String theme = values.getProperty("theme", "system");
              if (!THEMES.contains(theme)) theme = "system";
+            String seasonalTheme = values.getProperty("seasonalTheme", "auto");
+            if (!SEASONAL_THEMES.contains(seasonalTheme)) seasonalTheme = "off";
 
             if (downloads < 1 || downloads > 16 || memory < 2 || memory > 16
                     || !java.util.List.of("1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440").contains(resolution))
@@ -108,7 +123,7 @@ public final class LauncherPreferencesStore {
                     optionalBool(values, "radioEnabled", false),
                     optionalBool(values, "ghostModeIntroSeen", false),
                     optionalBool(values, "horizonEnabled", false), optionalBool(values, "horizonAutoUpdate", false),
-                    optionalBool(values, "systemBoost", true), optionalBool(values, "fpsMonitor", true));
+                    optionalBool(values, "systemBoost", true), optionalBool(values, "fpsMonitor", true), seasonalTheme);
         } catch (RuntimeException e) {
             throw new IOException("Файл настроек повреждён. Исходный файл сохранён.", e);
         }
@@ -118,7 +133,8 @@ public final class LauncherPreferencesStore {
         if (value == null || value.parallelDownloads() < 1 || value.parallelDownloads() > 16
                 || value.memoryGb() < 2 || value.memoryGb() > 16 || value.folder() == null || value.folder().isBlank()
                  || !java.util.List.of("1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440").contains(value.resolution())
-                 || !THEMES.contains(value.theme()) || !java.util.List.of("external", "launcher").contains(value.playerMode()))
+                 || !THEMES.contains(value.theme()) || value.seasonalTheme() == null || !SEASONAL_THEMES.contains(value.seasonalTheme())
+                 || !java.util.List.of("external", "launcher").contains(value.playerMode()))
 
             throw new IOException("Настройки лаунчера содержат недопустимые значения.");
         if (Files.isSymbolicLink(file)) throw new IOException("Файл настроек не должен быть символической ссылкой.");
@@ -139,7 +155,8 @@ public final class LauncherPreferencesStore {
         values.setProperty("modAntivirusEnabled", Boolean.toString(value.modAntivirusEnabled()));
         values.setProperty("resolution", value.resolution());
         values.setProperty("folder", value.folder());
-         values.setProperty("theme", value.theme());
+        values.setProperty("theme", value.theme());
+        values.setProperty("seasonalTheme", value.seasonalTheme());
 
         values.setProperty("launcherMusic", Boolean.toString(value.launcherMusic()));
         values.setProperty("menuMusicPack", Boolean.toString(value.menuMusicPack()));

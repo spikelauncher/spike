@@ -83,7 +83,7 @@ fun Sidebar(
     showPlayer: Boolean = true,
     canStartRadio: Boolean = false,
 ) {
-    BoxWithConstraints(Modifier.width(240.dp).fillMaxHeight().background(C.sidebar)) {
+    BoxWithConstraints(Modifier.width(240.dp).fillMaxHeight().background(if (C.seasonal == "winter") Color.Transparent else C.sidebar)) {
         val playerMaxHeight = maxHeight * 0.48f
         Column(
             Modifier.fillMaxSize().padding(20.dp),

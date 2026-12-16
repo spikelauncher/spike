@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 
 /** Everything the UI needs from the game core; implemented by GameServiceImpl. */
 interface GameService {
+    fun automaticSeasonalTheme(): String = "off"
     suspend fun loadNews(refresh: Boolean): List<NewsArticle>
     suspend fun newsImage(url: String): ImageBitmap?
     suspend fun launchHorizon(onRunning: (String) -> Unit): HorizonExit = error("Horizon недоступен на этой платформе.")

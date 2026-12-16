@@ -61,6 +61,7 @@ import com.cactuslauncher.ui.SecurityNoticeDialog
 import com.cactuslauncher.ui.SettingsDialog
 import com.cactuslauncher.ui.Sidebar
 import com.cactuslauncher.ui.T
+import com.cactuslauncher.ui.WinterBackground
 import com.cactuslauncher.ui.clickNoRipple
 import com.cactuslauncher.ui.buttonClickNoRipple
 import com.cactuslauncher.ui.screens.OtherScreen
@@ -89,6 +90,14 @@ fun App(game: GameService, onGhostMode: () -> Unit, onBringToFront: () -> Unit =
     val navigation = remember { NavigationState() }
     val settings = remember { PreferencesState(game, messages) }
     val preferences = settings.preferences
+    var automaticSeasonalTheme by remember(game) { mutableStateOf(game.automaticSeasonalTheme()) }
+    val seasonalTheme = preferences.resolvedSeasonalTheme(automaticSeasonalTheme)
+    LaunchedEffect(game) {
+        while (true) {
+            delay(60 * 60 * 1000L)
+            automaticSeasonalTheme = game.automaticSeasonalTheme()
+        }
+    }
     val horizon = remember(game) { com.cactuslauncher.state.HorizonState(game, scope) }
     LaunchedEffect(settings.settingsReady, settings.firstSetupOpen, preferences.horizonEnabled, preferences.horizonAutoUpdate) {
         if (!preferences.horizonEnabled) {
@@ -120,6 +129,7 @@ fun App(game: GameService, onGhostMode: () -> Unit, onBringToFront: () -> Unit =
     val darkTheme = when (preferences.theme) { "dark" -> true; "light" -> false; else -> systemDark }
     SideEffect {
         C.dark = darkTheme
+        C.seasonal = seasonalTheme
     }
     LaunchedEffect(Unit) { settings.load() }
     LaunchedEffect(settings.settingsReady, settings.settingsLoadFailed, settings.preferencesError,
@@ -251,6 +261,13 @@ fun App(game: GameService, onGhostMode: () -> Unit, onBringToFront: () -> Unit =
 
     AppFontProvider {
         Box(Modifier.fillMaxSize().background(C.window).clipToBounds()) {
+            if (settings.settingsReady && seasonalTheme == "winter") {
+                WinterBackground(
+                    modifier = Modifier.fillMaxSize(),
+                    dark = darkTheme,
+                    animate = richMotion && !navigation.settingsOpen && !profiles.open,
+                )
+            }
             if (settings.settingsReady && !settings.firstSetupOpen) Row(Modifier.fillMaxSize()) {
                 Sidebar(
                     current = navigation.dest,

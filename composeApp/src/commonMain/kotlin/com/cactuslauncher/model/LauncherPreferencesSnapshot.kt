@@ -28,4 +28,5 @@ data class LauncherPreferencesSnapshot(
     val horizonAutoUpdate: Boolean = false,
     val systemBoost: Boolean = true,
     val fpsMonitor: Boolean = true,
+    val seasonalTheme: String = "auto",
 )

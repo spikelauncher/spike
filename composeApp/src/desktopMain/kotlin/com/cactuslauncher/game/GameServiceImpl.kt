@@ -398,7 +398,7 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
                  it.translateModDescriptions(), it.modAntivirusEnabled(), it.resolution(), it.folder(), it.theme(),
 
                 it.launcherMusic(), it.menuMusicPack(), it.playerMode(), it.radioEnabled(), it.ghostModeIntroSeen(),
-                it.horizonEnabled(), it.horizonAutoUpdate(), it.systemBoost(), it.fpsMonitor(),
+                it.horizonEnabled(), it.horizonAutoUpdate(), it.systemBoost(), it.fpsMonitor(), it.seasonalTheme(),
             )
         }
     }
@@ -411,7 +411,7 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
             value.autoJavaOptimization, value.ghostMode, value.fullscreen, value.autoUpdate, value.advancedMode,
              value.translateModDescriptions, value.modAntivirusEnabled, value.resolution, value.folder, value.theme,
              value.launcherMusic, value.menuMusicPack, value.playerMode, value.radioEnabled, value.ghostModeIntroSeen,
-             value.horizonEnabled, value.horizonAutoUpdate, value.systemBoost, value.fpsMonitor,
+             value.horizonEnabled, value.horizonAutoUpdate, value.systemBoost, value.fpsMonitor, value.seasonalTheme,
 
         ))
     }
@@ -756,6 +756,8 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
         profileAvatars.delete(id)
         next.ui()
     }
+
+    override fun automaticSeasonalTheme(): String = SeasonalTheme.current()
 
     override fun gameDir(): String = core.defaultGameDir()
     override suspend fun audioSessions() = withContext(Dispatchers.IO) {

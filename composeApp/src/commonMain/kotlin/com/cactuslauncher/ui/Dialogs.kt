@@ -324,6 +324,13 @@ fun SettingsDialog(
                         val themes = listOf("system", "light", "dark")
                         AnimatedSegments(listOf("Как в системе", "Светлая", "Тёмная"), themes.indexOf(settings.theme).coerceAtLeast(0),
                             { settings.theme = themes[it] }, fill = C.fill)
+                        T("Сезонное оформление", 15, C.text1, lineHeight = 18)
+                        val seasonalThemes = listOf("auto", "off", "winter")
+                        AnimatedSegments(
+                            listOf("Авто", "Выключено", "Зимнее"),
+                            seasonalThemes.indexOf(settings.seasonalTheme).coerceAtLeast(0),
+                            { settings.seasonalTheme = seasonalThemes[it] }, fill = C.fill,
+                        )
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -744,11 +751,12 @@ fun InitialSetupDialog(
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(C.surface).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+    val winter = C.seasonal == "winter"
+    Box(Modifier.fillMaxSize().background(if (winter) C.window.copy(alpha = 0.15f) else C.surface).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 360.dp).fillMaxWidth()
-                .background(C.surface, RoundedCornerShape(16.dp))
-                .verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+            Modifier.widthIn(max = if (winter) 392.dp else 360.dp).fillMaxWidth()
+                .background(if (winter) C.surface.copy(alpha = 0.94f) else C.surface, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState()).padding(horizontal = if (winter) 16.dp else 0.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             AnimatedContent(

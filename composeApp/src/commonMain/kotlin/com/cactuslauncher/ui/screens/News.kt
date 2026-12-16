@@ -136,7 +136,8 @@ private fun NewsCard(post: NewsArticle, loadImage: suspend (String) -> ImageBitm
 fun NewsReader(article: NewsArticle, loadImage: suspend (String) -> ImageBitmap?, onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     var failedLink by remember(article.id) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().background(C.readerBg)) {
+    val winter = C.seasonal == "winter"
+    Column(Modifier.fillMaxSize().background(if (winter) C.window.copy(alpha = 0.35f) else C.readerBg)) {
         Row(
             Modifier.fillMaxWidth().height(72.dp).background(C.readerBar).padding(horizontal = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +149,12 @@ fun NewsReader(article: NewsArticle, loadImage: suspend (String) -> ImageBitmap?
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.width(720.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(
+                Modifier.width(720.dp)
+                    .background(if (winter) C.readerBg.copy(alpha = 0.94f) else Color.Transparent, RoundedCornerShape(16.dp))
+                    .padding(if (winter) 24.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(Modifier.clip(RoundedCornerShape(999.dp)).background(C.readerGreenTag)
                         .padding(horizontal = 12.dp, vertical = 5.dp)) {
