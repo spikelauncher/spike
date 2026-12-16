@@ -58,12 +58,16 @@ class MinecraftLaunchRegressionTest {
     void lowRamHeapAndMinimumInitialHeapAreAcceptedByARealJvm() throws Exception {
         var low = new JavaOptimizer.Machine(1024 * MIB, 1024 * MIB, 2, "CPU", "GPU", "21");
         var plan = JavaOptimizer.plan(low, 21, 16, true, false, 16 * 1024, 200, 0);
-        assertEquals(512, plan.heapMiB());
-        assertEquals(512, JavaOptimizer.recommendedHeapMiB(low));
-        assertEquals("-Xms256m", plan.initialHeapArgument());
+        assertEquals(1024, plan.heapMiB());
+        assertEquals(1024, JavaOptimizer.recommendedHeapMiB(low));
+        assertEquals(1, JavaOptimizer.maxSafeHeapGb(low));
+        assertEquals("-Xms512m", plan.initialHeapArgument());
         var regular = new JavaOptimizer.Machine(4096 * MIB, 4096 * MIB, 2, "CPU", "GPU", "21");
-        var manual = JavaOptimizer.plan(regular, 21, 2, false, true, 16 * 1024, 0, 0);
-        assertEquals("-Xms1024m", manual.initialHeapArgument());
+        var manual = JavaOptimizer.plan(regular, 21, 1, false, true, 16 * 1024, 0, 0);
+        assertEquals(1024, manual.heapMiB());
+        assertEquals("-Xms512m", manual.initialHeapArgument());
+        assertEquals(2048, JavaOptimizer.plan(regular, 21, 2, false, true, 0, 0, 0).heapMiB());
+        assertEquals(1024, JavaOptimizer.plan(low, 21, 0, false, true, 0, 0, 0).heapMiB());
         for (var heap : List.of(plan, manual)) {
             var command = javaCommand();
             command.addAll(List.of(heap.maximumHeapArgument(), heap.initialHeapArgument(), "-version"));
@@ -84,7 +88,7 @@ class MinecraftLaunchRegressionTest {
         assertEquals(free, JavaOptimizer.linuxAvailableMemory(total, free, 0, 0));
 
         var machine = new JavaOptimizer.Machine(total, available, 2, "CPU", "GPU", "21");
-        assertEquals(722, JavaOptimizer.recommendedHeapMiB(machine));
+        assertEquals(1024, JavaOptimizer.recommendedHeapMiB(machine));
     }
 
     @Test

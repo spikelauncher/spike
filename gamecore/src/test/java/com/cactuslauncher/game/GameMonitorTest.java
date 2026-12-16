@@ -63,11 +63,11 @@ class GameMonitorTest {
 
     @Test
     void memoryHintRespectsPhysicalCapAndExistingRecommendation() {
-        var machine = new JavaOptimizer.Machine(1024 * MB, 512 * MB, 2, "CPU", "GPU", "21");
-        assertEquals(512, GameMonitor.nextMemoryHintMiB(384 * MB, 0, machine));
-        assertEquals(0, GameMonitor.nextMemoryHintMiB(512 * MB, 0, machine));
-        assertEquals(0, GameMonitor.nextMemoryHintMiB(384 * MB, 512, machine));
-        assertEquals(256, JavaOptimizer.plan(machine, 21, 4, true, true, 512, 0, 0).heapMiB());
+        var machine = new JavaOptimizer.Machine(4096 * MB, 2048 * MB, 2, "CPU", "GPU", "21");
+        assertEquals(2048, GameMonitor.nextMemoryHintMiB(1024 * MB, 0, machine));
+        assertEquals(0, GameMonitor.nextMemoryHintMiB(2048 * MB, 0, machine));
+        assertEquals(0, GameMonitor.nextMemoryHintMiB(1024 * MB, 2048, machine));
+        assertEquals(1024, JavaOptimizer.plan(machine, 21, 4, true, true, 2048, 0, 0).heapMiB());
     }
 
     @Test

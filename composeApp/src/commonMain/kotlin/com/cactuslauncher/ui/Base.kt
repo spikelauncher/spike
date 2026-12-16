@@ -301,14 +301,14 @@ fun PixelIcon(res: DrawableResource, contentDescription: String?, modifier: Modi
 
 @Composable
 fun MemoryControl(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, maxGb: Int = 16, enabled: Boolean = true) {
-    val maximum = maxGb.coerceIn(2, 16)
+    val maximum = maxGb.coerceIn(1, 16)
     CactusSlider(
         value = value.toFloat(), onChange = { onChange(it.roundToInt()) },
         modifier = modifier.semantics {
             contentDescription = "Объём памяти"
-            stateDescription = "${value.coerceIn(2, maximum)} ГБ"
+            stateDescription = "${value.coerceIn(1, maximum)} ГБ"
         },
-        valueRange = 2f..maximum.toFloat(), steps = (maximum - 3).coerceAtLeast(0), enabled = enabled, discrete = true,
+        valueRange = 1f..maximum.toFloat(), steps = (maximum - 2).coerceAtLeast(0), enabled = enabled, discrete = true,
     )
 }
 

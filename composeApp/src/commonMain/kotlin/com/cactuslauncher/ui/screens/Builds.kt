@@ -361,8 +361,8 @@ private fun ColumnScope.BuildSettingsTab(build: LauncherBuild, busy: Boolean, me
                         T(javaPlan?.heapLabel ?: "$memoryGb ГБ", 15, C.text1, lineHeight = 18)
                     }
                 }
-                val shownMemoryGb = if (automaticMemory) javaPlan?.heapMiB?.div(1024)?.coerceAtLeast(2) ?: memoryGb else memoryGb
-                val maxMemoryGb = (javaOptimizationInfo?.maxMemoryGb ?: 16).coerceIn(2, 16)
+                val shownMemoryGb = if (automaticMemory) javaPlan?.heapMiB?.div(1024) ?: memoryGb else memoryGb
+                val maxMemoryGb = javaOptimizationInfo?.maxMemoryGb ?: 16
                 MemoryControl(shownMemoryGb, onMemoryChange, maxGb = maxMemoryGb, enabled = !busy)
                 if (!automaticMemory) javaOptimizationInfo?.let { info -> MemoryWarning(shownMemoryGb, info) }
             }

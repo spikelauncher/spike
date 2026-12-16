@@ -108,7 +108,7 @@ public final class LauncherPreferencesStore {
             String seasonalTheme = values.getProperty("seasonalTheme", "auto");
             if (!SEASONAL_THEMES.contains(seasonalTheme)) seasonalTheme = "off";
 
-            if (downloads < 1 || downloads > 16 || memory < 2 || memory > 16
+            if (downloads < 1 || downloads > 16 || memory < 1 || memory > 16
                     || !java.util.List.of("1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440").contains(resolution))
                 throw new IllegalArgumentException();
             return new Preferences(
@@ -131,7 +131,7 @@ public final class LauncherPreferencesStore {
 
     public synchronized void save(Preferences value) throws IOException {
         if (value == null || value.parallelDownloads() < 1 || value.parallelDownloads() > 16
-                || value.memoryGb() < 2 || value.memoryGb() > 16 || value.folder() == null || value.folder().isBlank()
+                || value.memoryGb() < 1 || value.memoryGb() > 16 || value.folder() == null || value.folder().isBlank()
                  || !java.util.List.of("1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440").contains(value.resolution())
                  || !THEMES.contains(value.theme()) || value.seasonalTheme() == null || !SEASONAL_THEMES.contains(value.seasonalTheme())
                  || !java.util.List.of("external", "launcher").contains(value.playerMode()))

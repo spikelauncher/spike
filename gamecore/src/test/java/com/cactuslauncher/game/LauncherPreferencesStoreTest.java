@@ -52,12 +52,13 @@ class LauncherPreferencesStoreTest {
     void settingsWithRetiredKeysStillLoad() throws Exception {
         Path file = temp.resolve("settings.properties");
         var store = new LauncherPreferencesStore(file);
-        store.save(new LauncherPreferencesStore.Preferences(true, true, 4, 4, true, true, true, true, true, false, false, true,
+        store.save(new LauncherPreferencesStore.Preferences(true, true, 4, 1, false, true, true, true, true, false, false, true,
                 "1920 × 1080", "/games", "dark"));
         Files.writeString(file, Files.readString(file).replace("seasonalTheme=auto", "otherSection=servers\nseasonalTheme=winter"));
         var loaded = store.load();
         assertEquals("dark", loaded.theme());
-        assertEquals(4, loaded.memoryGb());
+        assertEquals(1, loaded.memoryGb());
+        assertFalse(loaded.automaticMemory());
         store.save(loaded);
         assertFalse(Files.readString(file).contains("otherSection"), "the old key is dropped on the next save");
         assertEquals("winter", loaded.seasonalTheme());

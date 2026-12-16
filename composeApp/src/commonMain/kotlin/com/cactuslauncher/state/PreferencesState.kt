@@ -58,7 +58,7 @@ class PreferencesState(private val game: GameService, private val messages: AppM
         if (!settingsReady || !preferences.automaticMemory) return
         try {
             val recommended = game.recommendedMemoryGb()
-            if (preferences.automaticMemory) preferences.memoryGb = recommended.coerceIn(2, 16)
+            if (preferences.automaticMemory) preferences.memoryGb = recommended.coerceIn(1, 16)
             messages.backgroundRecovered("recommended-memory")
         } catch (e: CancellationException) {
             throw e

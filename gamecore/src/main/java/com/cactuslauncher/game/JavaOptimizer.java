@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 public final class JavaOptimizer {
     private static final long GIB = 1024L * 1024L * 1024L;
     private static final long MIB = 1024L * 1024L;
+    private static final int MIN_GAME_HEAP_MIB = 1024;
     private static final System.Logger LOG = System.getLogger(JavaOptimizer.class.getName());
     private static final int MAX_MOD_FILES = 10_000;
     private static volatile String cachedProcessorName;
@@ -202,7 +203,7 @@ public final class JavaOptimizer {
         int maximum = maxSafeHeapMiB(machine);
         int heap = automaticHeap
                 ? Math.min(availableHeapMiB(machine, maximum), Math.max(recommendHeapMiB(machine, modCount, modBytes), minimumHeapMiB))
-                : (int) Math.min(maximum, Math.max(2, requestedHeapGb) * 1024L);
+                : (int) Math.clamp(requestedHeapGb * 1024L, MIN_GAME_HEAP_MIB, maximum);
         List<String> args = automaticOptimization ? arguments(javaMajor, heap, modCount, machine.processors()) : List.of();
         return new Plan(heap, automaticOptimization ? "G1GC" : "JVM по умолчанию", args, modCount, modBytes, machine);
     }
@@ -228,14 +229,14 @@ public final class JavaOptimizer {
     }
 
     public static int maxSafeHeapGb(Machine machine) {
-        return Math.max(2, maxSafeHeapMiB(machine) / 1024);
+        return maxSafeHeapMiB(machine) / 1024;
     }
 
     public static int maxSafeHeapMiB(Machine machine) {
         long total = machine.totalMemoryBytes();
         if (total <= 0) return 16 * 1024;
         long reserve = Math.min(total / 2, memoryReserve(machine));
-        return (int) Math.clamp((total - reserve) / MIB, 2, 16 * 1024);
+        return (int) Math.clamp((total - reserve) / MIB, MIN_GAME_HEAP_MIB, 16 * 1024);
     }
 
     private static int availableHeapMiB(Machine machine, int physicalLimit) {
@@ -243,7 +244,7 @@ public final class JavaOptimizer {
         if (available <= 0) return physicalLimit;
         boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         long reserve = Math.min(available / 2, (windows ? 2 : 1) * GIB);
-        int budget = (int) Math.clamp((available - reserve) / MIB, 2, physicalLimit);
+        int budget = (int) Math.clamp((available - reserve) / MIB, MIN_GAME_HEAP_MIB, physicalLimit);
         return budget >= 2048 ? budget / 1024 * 1024 : budget;
     }
 

@@ -48,7 +48,7 @@ class LauncherSettings(gameDir: String) {
     fun restore(value: LauncherPreferencesSnapshot) {
         showPlayer = value.showPlayer
         parallelDownloads = value.parallelDownloads.coerceIn(1, 16)
-        memoryGb = value.memoryGb.coerceIn(2, 16)
+        memoryGb = value.memoryGb.coerceIn(1, 16)
         automaticMemory = value.automaticMemory
         autoJavaOptimization = value.autoJavaOptimization
         ghostMode = value.ghostMode
