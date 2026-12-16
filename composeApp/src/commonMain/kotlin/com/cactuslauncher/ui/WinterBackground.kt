@@ -3,10 +3,11 @@ package com.cactuslauncher.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 @Composable
 fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Boolean = true) {
@@ -32,13 +35,13 @@ fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Bool
                 tick.intValue = 0
                 return@collectLatest
             }
-            val start = withFrameNanos { it }
+            val start = TimeSource.Monotonic.markNow()
             val initialTick = tick.intValue
+            val tickInterval = 80.milliseconds
             while (currentCoroutineContext().isActive) {
-                withFrameNanos { now ->
-                    tick.intValue = ((initialTick + (now - start) / (80_000_000.0 * scale)) % WINTER_LOOP_TICKS).toInt()
-                }
-                delay(80)
+                delay(tickInterval)
+                val elapsedTicks = start.elapsedNow() / tickInterval / scale
+                tick.intValue = ((initialTick + elapsedTicks) % WINTER_LOOP_TICKS).toInt()
             }
         }
     }
@@ -59,18 +62,19 @@ fun WinterBackground(modifier: Modifier = Modifier, dark: Boolean, animate: Bool
         val landscape = winterLandscape(columns, rows)
         val flakes = winterFlakes(columns, rows)
         val cell = Size(pixel, pixel)
+        val snowFrame = derivedStateOf(structuralEqualityPolicy()) { winterSnowFrame(tick.intValue, rows) }
         onDrawBehind {
-            landscape.forEach { block ->
+            for (block in landscape) {
                 drawRect(
                     palette[block.ink],
                     Offset(block.x * pixel, block.y * pixel),
                     Size(block.width * pixel, block.height * pixel),
                 )
             }
-            val frame = tick.intValue
+            val frame = snowFrame.value
             flakes.forEach { flake ->
-                val x = winterSnowX(flake, frame, columns) * pixel
-                val y = winterSnowY(flake, frame, rows) * pixel
+                val x = frame.x(flake, columns) * pixel
+                val y = frame.y(flake, rows) * pixel
                 drawRect(snow, Offset(x, y), cell, alpha = if (flake.near) 0.75f else 0.4f)
             }
         }

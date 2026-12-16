@@ -89,13 +89,13 @@ internal fun winterFlakes(width: Int, height: Int): List<WinterFlake> {
     }
 }
 
-internal fun winterSnowX(flake: WinterFlake, tick: Int, width: Int): Int {
-    val phase = tick.mod(WINTER_LOOP_TICKS)
-    val sway = if (phase < WINTER_LOOP_TICKS / 2) phase else WINTER_LOOP_TICKS - phase
-    return (flake.x + sway / (if (flake.near) 100 else 150)).mod(width)
+internal data class WinterSnowFrame(private val farX: Int, private val farY: Int, private val nearX: Int, private val nearY: Int) {
+    fun x(flake: WinterFlake, width: Int): Int = (flake.x + if (flake.near) nearX else farX).mod(width)
+    fun y(flake: WinterFlake, height: Int): Int = (flake.y + if (flake.near) nearY else farY).mod(height)
 }
 
-internal fun winterSnowY(flake: WinterFlake, tick: Int, height: Int): Int {
+internal fun winterSnowFrame(tick: Int, height: Int): WinterSnowFrame {
     val phase = tick.mod(WINTER_LOOP_TICKS)
-    return (flake.y + phase * height * (if (flake.near) 2 else 1) / WINTER_LOOP_TICKS).mod(height)
+    val sway = minOf(phase, WINTER_LOOP_TICKS - phase)
+    return WinterSnowFrame(sway / 150, phase * height / WINTER_LOOP_TICKS, sway / 100, phase * height * 2 / WINTER_LOOP_TICKS)
 }

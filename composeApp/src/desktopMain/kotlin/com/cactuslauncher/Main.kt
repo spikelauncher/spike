@@ -62,9 +62,11 @@ fun main() {
             // Light keeps the default selection colours.
             val selection = if (dark) TextSelectionColors(C.accent, C.accent.copy(alpha = 0.35f)) else LocalTextSelectionColors.current
             CompositionLocalProvider(LocalTextSelectionColors provides selection) {
-                AdaptiveMotionProvider(motionQuality, refreshRate, focused && !state.isMinimized) {
+                val windowActive = focused && !state.isMinimized
+                AdaptiveMotionProvider(motionQuality, refreshRate, windowActive) {
                     App(
                         game,
+                        windowActive = windowActive,
                         microsoftLabel = com.cactuslauncher.ui.microsoftProfileLabel(launchCount),
                         onGhostMode = { game.stopLauncherMusic(); exitApplication() },
                         onBringToFront = {

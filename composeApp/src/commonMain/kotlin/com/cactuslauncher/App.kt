@@ -82,7 +82,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun App(game: GameService, onGhostMode: () -> Unit, onBringToFront: () -> Unit = {}, microsoftLabel: String = "Microsoft") {
+fun App(
+    game: GameService,
+    onGhostMode: () -> Unit,
+    onBringToFront: () -> Unit = {},
+    microsoftLabel: String = "Microsoft",
+    windowActive: Boolean = true,
+) {
     val richMotion = com.cactuslauncher.ui.LocalMotionQuality.current == com.cactuslauncher.ui.MotionQuality.Full
     val pageOffset = with(LocalDensity.current) { 6.dp.roundToPx() }
     val scope = rememberCoroutineScope()
@@ -265,7 +271,7 @@ fun App(game: GameService, onGhostMode: () -> Unit, onBringToFront: () -> Unit =
                 WinterBackground(
                     modifier = Modifier.fillMaxSize(),
                     dark = darkTheme,
-                    animate = richMotion && !navigation.settingsOpen && !profiles.open,
+                    animate = windowActive && richMotion && !navigation.settingsOpen && !profiles.open,
                 )
             }
             if (settings.settingsReady && !settings.firstSetupOpen) Row(Modifier.fillMaxSize()) {
