@@ -58,15 +58,16 @@ public final class MinecraftLauncher {
                 : profile.has("inheritsFrom") ? profile.get("inheritsFrom").getAsString() : version;
         int major = info.has("javaVersion") ? info.getAsJsonObject("javaVersion").get("majorVersion").getAsInt() : 8;
         JavaOptimizer.Plan optimization = JAVA_OPTIMIZER.plan(gameDirectory.resolve("mods"), major, memoryGb,
-                automaticHeap, automaticOptimization, GameMonitor.memoryHintGb(root));
+                automaticHeap, automaticOptimization, GameMonitor.memoryHintMiB(root));
         boolean useRosetta = requiresRosetta(info);
         String runtimeArchitecture = useRosetta ? "x64" : null;
-        Path executable = new JavaRuntimeManager(root.getParent().getParent().resolve("runtimes")).ensure(major, message -> {}, runtimeArchitecture);
+        Path executable = new JavaRuntimeManager(root.getParent().getParent().resolve("runtimes")).ensure(major,
+                message -> System.getLogger(MinecraftLauncher.class.getName()).log(System.Logger.Level.DEBUG, message), runtimeArchitecture);
         JavaOptimizer.CompatibleArguments compatible = automaticOptimization
                 ? JavaOptimizer.compatibleArguments(executable, optimization.arguments())
                 : new JavaOptimizer.CompatibleArguments(List.of(), List.of());
         List<String> selectedOptimizationArguments = automaticOptimization ? compatible.arguments() : List.of();
-        var classpath = new ArrayList<String>();
+        var classpath = new LinkedHashSet<String>();
         Path natives = root.resolve("natives");
         Files.createDirectories(natives);
         if (Files.isSymbolicLink(natives)) throw new IOException("Некорректная папка natives.");
@@ -144,9 +145,11 @@ public final class MinecraftLauncher {
             command.add("-cp"); command.add(values.get("classpath"));
         }
         if (automaticOptimization) command.removeIf(JavaOptimizer::isCatalogArgument);
-        command.removeIf(argument -> argument.startsWith("-Xmx"));
-        command.removeIf(argument -> argument.startsWith("-XX:MaxRAMPercentage="));
-        command.add("-Xmx" + optimization.heapGb() + "G");
+        command.removeIf(argument -> argument.startsWith("-Xms") || argument.startsWith("-Xmx"));
+        command.removeIf(argument -> argument.startsWith("-XX:MaxRAMPercentage=")
+                || argument.startsWith("-XX:InitialHeapSize=") || argument.startsWith("-XX:MaxHeapSize="));
+        command.add(optimization.maximumHeapArgument());
+        command.add(optimization.initialHeapArgument());
         command.addAll(selectedOptimizationArguments);
         if (GameMonitor.enabled()) command.addAll(GameMonitor.agentArguments(root));
         command.add(info.get("mainClass").getAsString());
@@ -158,7 +161,7 @@ public final class MinecraftLauncher {
         Path launchLog = root.resolve("logs/cactus-launch.log");
         Files.newBufferedWriter(launchLog, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).close();
-        Files.writeString(launchLog, "Настройки запуска Java: heap=" + optimization.heapGb() + " ГБ, GC="
+        Files.writeString(launchLog, "Настройки запуска Java: heap=" + optimization.heapMiB() + " МиБ, GC="
                         + optimization.collector() + ", модов=" + optimization.modJarCount() + ", CPU="
                         + optimization.machine().processorName() + ", GPU=" + optimization.machine().graphicsName()
                         + ", RAM=" + Math.max(0, optimization.machine().totalMemoryBytes() / (1024L * 1024L * 1024L))
@@ -179,7 +182,7 @@ public final class MinecraftLauncher {
         catch (IOException | RuntimeException e) { SystemBoost.restoreIdle(); throw e; }
         SystemBoost.afterLaunch(executable, process);
         GameMonitor.start(process, root, GameMonitor.statusFileFrom(command));
-        Thread outputLogger = new Thread(() -> writeGameOutput(process, launchLog), "cactus-game-output");
+        Thread outputLogger = new Thread(() -> LogTail.capture(process, launchLog), "cactus-game-output");
         outputLogger.setDaemon(true);
         outputLogger.start();
         return process;
@@ -198,10 +201,10 @@ public final class MinecraftLauncher {
                 javaMajor = profile.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();
         }
         return JAVA_OPTIMIZER.plan(root.resolve("mods"), javaMajor, requestedHeapGb, automaticHeap, automaticOptimization,
-                GameMonitor.memoryHintGb(root));
+                GameMonitor.memoryHintMiB(root));
     }
 
-    private static JsonObject effectiveProfile(Path root, JsonObject profile) throws IOException {
+    static JsonObject effectiveProfile(Path root, JsonObject profile) throws IOException {
         if (!profile.has("inheritsFrom")) return profile;
         String parentId = profile.get("inheritsFrom").getAsString();
         if (!parentId.matches("[A-Za-z0-9._+-]{1,128}")) throw new IOException("Некорректная родительская версия загрузчика.");
@@ -217,14 +220,25 @@ public final class MinecraftLauncher {
         JsonArray loaderLibraries = profile.getAsJsonArray("libraries");
         boolean forge = isForgeProfile(loaderLibraries);
         Set<String> overrides = new HashSet<>();
-        if (forge) for (JsonElement item : loaderLibraries) {
+        if (loaderLibraries != null) for (JsonElement item : loaderLibraries) {
             JsonObject library = item.getAsJsonObject();
-            if (library.has("name") && !library.has("natives"))
+            if (library.has("name") && !library.has("natives") && VersionInstaller.allowed(library))
                 overrides.add(libraryIdentity(library.get("name").getAsString()));
+        }
+        boolean fabric = loaderLibraries != null && loaderLibraries.asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .anyMatch(library -> library.has("name") && library.get("name").getAsString().startsWith("net.fabricmc:fabric-loader:"));
+        if (fabric && overrides.containsAll(List.of("org.ow2.asm:asm", "org.ow2.asm:asm-analysis", "org.ow2.asm:asm-commons",
+                "org.ow2.asm:asm-tree", "org.ow2.asm:asm-util"))) {
+            overrides.addAll(List.of("org.ow2.asm:asm-all", "asm:asm-all", "asm:asm", "asm:asm-analysis",
+                    "asm:asm-commons", "asm:asm-tree", "asm:asm-util"));
         }
         if (parent.has("libraries")) for (JsonElement item : parent.getAsJsonArray("libraries")) {
             JsonObject library = item.getAsJsonObject();
-            if (!library.has("name")) continue;
+            if (!library.has("name")) {
+                libraries.add(item);
+                continue;
+            }
             String name = library.get("name").getAsString();
             if (library.has("natives") || !overrides.contains(libraryIdentity(name))) byName.put(name, item);
         }
@@ -236,6 +250,7 @@ public final class MinecraftLauncher {
             }
             String name = library.get("name").getAsString();
             JsonElement original = byName.get(name);
+            if (!VersionInstaller.allowed(library) && original != null && VersionInstaller.allowed(original.getAsJsonObject())) continue;
             if (forge && library.has("natives") && !library.has("downloads")
                     && original != null && original.getAsJsonObject().has("downloads")) continue;
             byName.put(name, item);
@@ -307,24 +322,6 @@ public final class MinecraftLauncher {
     private static String libraryIdentity(String coordinate) {
         String[] parts = coordinate.split(":", 4);
         return parts.length < 3 ? coordinate : parts[0] + ":" + parts[1] + (parts.length == 4 ? ":" + parts[3] : "");
-    }
-
-    private static void writeGameOutput(Process process, Path logFile) {
-        try (var reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
-             var writer = Files.newBufferedWriter(logFile, StandardCharsets.UTF_8,
-                     StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.WRITE)) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.toLowerCase(Locale.ROOT).contains("multiplayer is disabled")) continue;
-                writer.write(line);
-                writer.newLine();
-                writer.flush();
-            }
-        } catch (IOException ignored) {
-            // Drain output even if the log file becomes unavailable, so the game cannot block on its pipe.
-            try { process.getInputStream().transferTo(OutputStream.nullOutputStream()); }
-            catch (IOException ignoredAgain) { }
-        }
     }
 
     static boolean requiresRosetta(JsonObject info) {

@@ -39,6 +39,23 @@ class ModSecurityScannerTest {
     }
 
     @Test
+    void replacementAtSamePathSizeAndTimestampDoesNotReuseReport() throws Exception {
+        Path mod = temp.resolve("replaced.jar");
+        byte[] first = TestJars.zip(TestJars.compile(temp, Map.of("demo.Mod", BENIGN)));
+        byte[] second = TestJars.zip(Map.of("data.txt", new byte[] {1}));
+        int length = Math.max(first.length, second.length);
+        Files.write(mod, java.util.Arrays.copyOf(first, length));
+        var modified = Files.getLastModifiedTime(mod);
+        assertEquals("clear", scanner.scan(mod).level());
+
+        Files.write(mod, java.util.Arrays.copyOf(second, length));
+        Files.setLastModifiedTime(mod, modified);
+        assertEquals(length, Files.size(mod));
+        assertEquals(modified, Files.getLastModifiedTime(mod));
+        assertEquals("notice", scanner.scan(mod).level());
+    }
+
+    @Test
     void benignModWithLambdasExecutorsAndRuntimeExceptionIsClear() throws Exception {
         var report = scanner.scan(jar("benign.jar", TestJars.compile(temp, Map.of("demo.Mod", BENIGN))));
         assertEquals("clear", report.level(), report.findings().toString());

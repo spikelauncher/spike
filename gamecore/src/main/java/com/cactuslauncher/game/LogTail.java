@@ -1,6 +1,9 @@
 package com.cactuslauncher.game;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.CodingErrorAction;
@@ -21,7 +24,28 @@ public final class LogTail {
         public Chunk { lines = List.copyOf(lines); }
     }
 
+    private static final System.Logger LOG = System.getLogger(LogTail.class.getName());
+
     private LogTail() {}
+
+    static void capture(Process process, Path file) {
+        try (var reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            try (var writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.WRITE)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    writer.write(line);
+                    writer.newLine();
+                    writer.flush();
+                }
+            } catch (IOException e) {
+                LOG.log(System.Logger.Level.WARNING, "Не удалось записать лог игры: " + file, e);
+                reader.transferTo(Writer.nullWriter());
+            }
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось прочитать вывод процесса игры.", e);
+        }
+    }
 
     public static Chunk read(Path file, long offset, int maxBytes) throws IOException {
         if (maxBytes < 1) throw new IllegalArgumentException("Лимит чтения должен быть положительным.");

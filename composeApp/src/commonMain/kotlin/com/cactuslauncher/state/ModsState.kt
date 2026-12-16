@@ -20,6 +20,8 @@ import com.cactuslauncher.ui.LauncherSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -117,7 +119,10 @@ class ModsState(
             if (!lookedUpMissing.add(key)) continue
             try { game.findModrinthProject(id, slug)?.let { missingProjects[key] = it } }
             catch (e: CancellationException) { lookedUpMissing.remove(key); throw e }
-            catch (e: Exception) { lookedUpMissing.remove(key) } // offline: try again on the next check
+            catch (e: Exception) {
+                lookedUpMissing.remove(key)
+                messages.backgroundFailure("mod-dependency-lookup", "", e, visible = false)
+            }
         }
     }
 
@@ -323,24 +328,32 @@ class ModsState(
         }
     }
 
-    fun scanSecurity() {
-        val buildId = installedModsBuildId ?: return
-        if (buildId != selectedBuildId) return
-        if (!preferences.modAntivirusEnabled) return
-        val validKeys = installedMods.mapTo(hashSetOf()) { "$buildId:${it.fileName}" }
-        securityReports.keys.toList()
-            .filter { it.startsWith("$buildId:") && it !in validKeys }
-            .forEach { securityReports.remove(it) }
-        securityReports.keys.toList()
-            .filter { it.startsWith("$buildId:") && securityReports[it]?.level == "error" }
-            .forEach { securityReports.remove(it) }
-        // Scans run in the screen scope: installing a mod changes the caller's effect keys,
-        // and a restart would cancel a scan halfway.
+    suspend fun watchInstalled() {
+        val id = selectedBuildId ?: return
+        try {
+            game.watchModFiles(id).collectLatest {
+                delay(250)
+                if (selectedBuildId == id) {
+                    reloadKey++
+                    builds.bumpJavaPlan(id)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            game.reportError("watch-mod-files", e)
+        }
+    }
+
+    suspend fun scanSecurity() = coroutineScope {
+        val buildId = installedModsBuildId ?: return@coroutineScope
+        if (buildId != selectedBuildId) return@coroutineScope
+        securityReports.keys.toList().filter { it.startsWith("$buildId:") }.forEach { securityReports.remove(it) }
+        if (!preferences.modAntivirusEnabled) return@coroutineScope
         installedMods.filter { it.enabled }.forEach { mod ->
             val key = "$buildId:${mod.fileName}"
-            if (securityReports.containsKey(key) || key in scanningFiles) return@forEach
-            scanningFiles.add(key)
-            scope.launch {
+            launch {
+                scanningFiles.add(key)
                 try {
                     scanSemaphore.withPermit {
                         securityReports[key] = game.scanInstalledMod(buildId, mod.fileName)
@@ -348,6 +361,7 @@ class ModsState(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    game.reportError("scan-mod", e)
                     securityReports[key] = ModSecurityReport("error", listOf(e.message ?: "Не удалось проверить JAR."), 0)
                 } finally {
                     scanningFiles.remove(key)

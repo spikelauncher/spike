@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 public final class JavaOptimizer {
     private static final long GIB = 1024L * 1024L * 1024L;
     private static final long MIB = 1024L * 1024L;
+    private static final System.Logger LOG = System.getLogger(JavaOptimizer.class.getName());
     private static final int MAX_MOD_FILES = 10_000;
     private static volatile String cachedProcessorName;
     private static volatile String cachedGraphicsName;
@@ -22,9 +23,11 @@ public final class JavaOptimizer {
     public record Machine(long totalMemoryBytes, long availableMemoryBytes, int processors,
                           String processorName, String graphicsName, String javaVersion) {}
 
-    public record Plan(int heapGb, String collector, List<String> arguments,
+    public record Plan(int heapMiB, String collector, List<String> arguments,
                        int modJarCount, long modJarBytes, Machine machine) {
         public Plan { arguments = List.copyOf(arguments); }
+        public String maximumHeapArgument() { return "-Xmx" + heapMiB + "m"; }
+        public String initialHeapArgument() { return "-Xms" + Math.max(1, heapMiB / 2) + "m"; }
     }
 
     public record CompatibleArguments(List<String> arguments, List<String> rejected) {
@@ -155,7 +158,8 @@ public final class JavaOptimizer {
                 total = Math.max(0, bean.getTotalMemorySize());
                 available = Math.max(0, bean.getFreeMemorySize());
             }
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (RuntimeException | LinkageError e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось получить сведения об ОЗУ из JVM.", e);
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (total == 0 || available == 0) {
@@ -185,16 +189,20 @@ public final class JavaOptimizer {
     }
 
     public Plan plan(Path modsDirectory, int javaMajor, int requestedHeapGb,
-                     boolean automaticHeap, boolean automaticOptimization, int minimumHeapGb) {
-        Machine machine = inspect();
+                     boolean automaticHeap, boolean automaticOptimization, int minimumHeapMiB) {
         long[] modStats = inspectMods(modsDirectory);
-        int count = (int) modStats[0];
-        long bytes = modStats[1];
-        int recommendedHeap = Math.max(recommendHeap(machine, count, bytes), Math.min(minimumHeapGb, maxSafeHeapGb(machine)));
-        int heap = automaticHeap ? recommendedHeap : Math.max(2, Math.min(maxSafeHeapGb(machine), requestedHeapGb));
-        String collector = "G1GC";
-        List<String> args = automaticOptimization ? arguments(javaMajor, heap, count, machine.processors()) : List.of();
-        return new Plan(heap, automaticOptimization ? collector : "JVM по умолчанию", args, count, bytes, machine);
+        return plan(inspect(), javaMajor, requestedHeapGb, automaticHeap, automaticOptimization, minimumHeapMiB,
+                (int) modStats[0], modStats[1]);
+    }
+
+    static Plan plan(Machine machine, int javaMajor, int requestedHeapGb, boolean automaticHeap,
+                     boolean automaticOptimization, int minimumHeapMiB, int modCount, long modBytes) {
+        int maximum = maxSafeHeapMiB(machine);
+        int heap = automaticHeap
+                ? Math.min(availableHeapMiB(machine, maximum), Math.max(recommendHeapMiB(machine, modCount, modBytes), minimumHeapMiB))
+                : (int) Math.min(maximum, Math.max(2, requestedHeapGb) * 1024L);
+        List<String> args = automaticOptimization ? arguments(javaMajor, heap, modCount, machine.processors()) : List.of();
+        return new Plan(heap, automaticOptimization ? "G1GC" : "JVM по умолчанию", args, modCount, modBytes, machine);
     }
 
     public static CompatibleArguments compatibleArguments(Path javaExecutable, List<String> requested) {
@@ -210,14 +218,31 @@ public final class JavaOptimizer {
     }
 
     public int recommendedHeapGb() {
-        return recommendHeap(inspect(), 0, 0);
+        return Math.ceilDiv(recommendedHeapMiB(inspect()), 1024);
     }
 
-    /** Largest heap the user may pick: physical RAM minus the OS reserve, within 2–16 GB. */
+    public static int recommendedHeapMiB(Machine machine) {
+        return Math.min(recommendHeapMiB(machine, 0, 0), availableHeapMiB(machine, maxSafeHeapMiB(machine)));
+    }
+
     public static int maxSafeHeapGb(Machine machine) {
+        return Math.max(2, maxSafeHeapMiB(machine) / 1024);
+    }
+
+    public static int maxSafeHeapMiB(Machine machine) {
         long total = machine.totalMemoryBytes();
-        if (total <= 0) return 16;
-        return (int) Math.max(2, Math.min(16, (total - memoryReserve(machine)) / GIB));
+        if (total <= 0) return 16 * 1024;
+        long reserve = Math.min(total / 2, memoryReserve(machine));
+        return (int) Math.clamp((total - reserve) / MIB, 2, 16 * 1024);
+    }
+
+    private static int availableHeapMiB(Machine machine, int physicalLimit) {
+        long available = machine.availableMemoryBytes();
+        if (available <= 0) return physicalLimit;
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        long reserve = Math.min(available / 2, (windows ? 2 : 1) * GIB);
+        int budget = (int) Math.clamp((available - reserve) / MIB, 2, physicalLimit);
+        return budget >= 2048 ? budget / 1024 * 1024 : budget;
     }
 
     public DaemonMemoryPlan daemonMemoryPlan(Machine machine) {
@@ -272,7 +297,8 @@ public final class JavaOptimizer {
                     if (fields[0].equals("MemAvailable:")) available = bytes;
                 }
                 return new long[]{total, available};
-            } catch (IOException | NumberFormatException ignored) {
+            } catch (IOException | NumberFormatException e) {
+                LOG.log(System.Logger.Level.WARNING, "Не удалось прочитать /proc/meminfo.", e);
                 return new long[]{0, 0};
             }
         }
@@ -305,9 +331,9 @@ public final class JavaOptimizer {
         catch (RuntimeException ignored) { return 0; }
     }
 
-    private static int recommendHeap(Machine machine, int modCount, long modBytes) {
+    private static int recommendHeapMiB(Machine machine, int modCount, long modBytes) {
         long total = machine.totalMemoryBytes();
-        if (total <= 0) return 4;
+        if (total <= 0) return 4096;
         boolean largeModpack = modCount >= 100 || modBytes >= 1_000 * MIB;
         boolean mediumModpack = modCount >= 45 || modBytes >= 400 * MIB;
         boolean hugeModpack = modCount >= 220 || modBytes >= 2_000 * MIB;
@@ -317,11 +343,7 @@ public final class JavaOptimizer {
         else if (total <= 16 * GIB) workloadTarget = hugeModpack ? 8 : largeModpack ? 7 : mediumModpack ? 6 : 4;
         else if (total <= 32 * GIB) workloadTarget = hugeModpack ? 12 : largeModpack ? 10 : mediumModpack ? 8 : 6;
         else workloadTarget = hugeModpack ? 16 : largeModpack ? 12 : mediumModpack ? 10 : 8;
-        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-        int totalBudget = (int) Math.max(2, (total - memoryReserve(machine)) / GIB);
-        long free = machine.availableMemoryBytes() > 0 ? machine.availableMemoryBytes() : total;
-        int currentBudget = (int) Math.max(2, (free - (windows ? 2 : 1) * GIB) / GIB);
-        return Math.max(2, Math.min(16, Math.min(workloadTarget, Math.min(totalBudget, currentBudget))));
+        return workloadTarget * 1024;
     }
 
     private static long memoryReserve(Machine machine) {
@@ -339,10 +361,8 @@ public final class JavaOptimizer {
                 || gpu.contains("radeon 680m") || gpu.contains("radeon 780m");
     }
 
-    private static List<String> arguments(int javaMajor, int heapGb, int modCount, int processors) {
+    private static List<String> arguments(int javaMajor, int heapMiB, int modCount, int processors) {
         List<String> args = new ArrayList<>();
-        int initialHeap = Math.min(heapGb, heapGb <= 2 ? heapGb : Math.max(2, heapGb / 2));
-        args.add("-Xms" + initialHeap + "G");
         int pauseTarget = modCount >= 100 ? 200 : processors <= 4 ? 180 : 150;
         args.add("-XX:MaxGCPauseMillis=" + pauseTarget);
         for (FlagDefinition definition : FLAG_CATALOG) {
@@ -352,10 +372,10 @@ public final class JavaOptimizer {
                     || !definition.collector().isEmpty()
                     && !definition.collector().equals("G1GC")) continue;
             String argument = definition.argumentTemplate();
-            if (argument.equals("-XX:+UseStringDeduplication") && (heapGb < 6 || modCount < 25)) continue;
+            if (argument.equals("-XX:+UseStringDeduplication") && (heapMiB < 6 * 1024 || modCount < 25)) continue;
             args.add(argument);
         }
-        if (heapGb >= 8 && modCount >= 100) args.add("-XX:G1ReservePercent=20");
+        if (heapMiB >= 8 * 1024 && modCount >= 100) args.add("-XX:G1ReservePercent=20");
         return args;
     }
 
@@ -373,7 +393,8 @@ public final class JavaOptimizer {
                 return false;
             }
             return process.exitValue() == 0;
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось запустить Java для проверки аргументов: " + javaExecutable, e);
             return false;
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
@@ -392,9 +413,11 @@ public final class JavaOptimizer {
                 if (!file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")
                         || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
                 count++;
-                try { bytes += Files.size(file); } catch (IOException ignored) {}
+                try { bytes += Files.size(file); }
+                catch (IOException e) { LOG.log(System.Logger.Level.DEBUG, "Не удалось определить размер мода: " + file, e); }
             }
-        } catch (IOException ignored) {
+        } catch (IOException | java.io.UncheckedIOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось оценить объём модов: " + directory, e);
         }
         return new long[]{count, bytes};
     }

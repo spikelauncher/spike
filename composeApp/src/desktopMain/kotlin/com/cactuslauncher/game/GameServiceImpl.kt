@@ -11,10 +11,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
+import java.nio.file.StandardWatchEventKinds
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.runInterruptible
 import androidx.compose.ui.graphics.toComposeImageBitmap
 
 /** Desktop glue: delegates to the Java game-core module. */
-class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
+class GameServiceImpl(
+    private val core: GameCore = GameCore(),
+    private val buildStore: BuildStore = BuildStore(ProfileStore.defaultFile().resolveSibling("builds.properties")),
+) : GameService {
     private val javaOptimizer = JavaOptimizer()
     private val modrinth = ModrinthClient()
     private val translator = GoogleTranslateClient()
@@ -73,7 +80,6 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
     override suspend fun prepareHorizon(path: String, javaHome: String, onProgress: (HorizonProgress) -> Unit) = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
         horizon.prepare(path, javaHome) { onProgress(HorizonProgress(it.message(), it.fraction())) }
     }
-    private val buildStore = BuildStore(ProfileStore.defaultFile().resolveSibling("builds.properties"))
     private fun List<BuildStore.Build>.uiBuilds() = map {
         val folder = buildStore.folder(it.id())
         val artwork = if (it.icon() == "custom") runCatching {
@@ -326,6 +332,28 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
         com.cactuslauncher.model.ServerStatus(status.motd(), status.online(), status.max(), status.version(), status.pingMillis(),
             status.favicon(), serverIcon(status.favicon()))
     }
+    override fun watchModFiles(id: String) = flow {
+        val folder = buildStore.modsFolder(id)
+        folder.fileSystem.newWatchService().use { watcher ->
+            folder.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
+                StandardWatchEventKinds.ENTRY_DELETE)
+            emit(Unit)
+            while (true) {
+                val key = runInterruptible { watcher.take() }
+                val changed = key.pollEvents().any { event ->
+                    if (event.kind() == StandardWatchEventKinds.OVERFLOW) true
+                    else {
+                        val name = event.context().toString()
+                        name.endsWith(".jar", ignoreCase = true) || name.endsWith(".jar.disabled", ignoreCase = true)
+                    }
+                }
+                val valid = key.reset()
+                if (changed || !valid) emit(Unit)
+                if (!valid) break
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     override suspend fun scanInstalledMod(id: String, fileName: String) = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
         val modsDirectory = buildStore.modsFolder(id).toAbsolutePath().normalize()
         val file = java.nio.file.Path.of(fileName)
@@ -512,7 +540,11 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
     private val ghostExitChecked = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun collectGhostModeFailures() {
         if (!ghostExitChecked.compareAndSet(false, true)) return
-        val builds = try { buildStore.load() } catch (_: Exception) { return }
+        val builds = try { buildStore.load() } catch (e: Exception) {
+            ghostExitChecked.set(false)
+            reportError("ghost-builds-load", e)
+            return
+        }
         for (build in builds) {
             try {
                 val folder = buildStore.folder(build.id())
@@ -561,8 +593,9 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
     }
     private val errorLog = ProfileStore.defaultFile().resolveSibling("launcher-errors.log")
     override fun reportError(context: String, error: Throwable) {
-        val line = "${java.time.OffsetDateTime.now()} [$context] ${error.javaClass.name}: ${error.message.orEmpty()}"
-        System.err.println(line)
+        val trace = java.io.StringWriter().also { error.printStackTrace(java.io.PrintWriter(it)) }
+        val line = "${java.time.OffsetDateTime.now()} [$context] $trace"
+        System.err.print(line)
         try {
             synchronized(errorLog) {
                 if (java.nio.file.Files.isSymbolicLink(errorLog)) return
@@ -708,7 +741,7 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
             (machine.availableMemoryBytes() / (1024L * 1024L * 1024L)).toInt(),
             machine.processors(), machine.processorName(), machine.graphicsName(),
             machine.javaVersion() + " (" + System.getProperty("java.vendor").orEmpty().ifBlank { "производитель не указан" } + ")",
-            JavaOptimizer.maxSafeHeapGb(machine),
+            JavaOptimizer.maxSafeHeapGb(machine), JavaOptimizer.recommendedHeapMiB(machine), JavaOptimizer.maxSafeHeapMiB(machine),
         )
     }
     override suspend fun javaOptimizationPlan(buildId: String, memoryGb: Int, automaticHeap: Boolean, automaticOptimization: Boolean) = withContext(Dispatchers.IO) {
@@ -717,7 +750,8 @@ class GameServiceImpl(private val core: GameCore = GameCore()) : GameService {
         val version = if (LoaderInstaller.installed(folder, build.loader(), build.version()))
             LoaderInstaller.profileId(folder, build.loader(), build.version()) else build.version()
         val plan = MinecraftLauncher.optimizationPlan(folder, version, memoryGb, automaticHeap, automaticOptimization)
-        com.cactuslauncher.model.JavaOptimizationPlan(plan.heapGb(), plan.collector(), plan.arguments(), plan.modJarCount())
+        com.cactuslauncher.model.JavaOptimizationPlan(plan.heapMiB(), plan.collector(),
+            listOf(plan.maximumHeapArgument(), plan.initialHeapArgument()) + plan.arguments(), plan.modJarCount())
     }
     private val profileAvatars = ProfileAvatars(ProfileAvatars.defaultFolder())
     private fun ProfileStore.Snapshot.ui() = ProfileSnapshot(profiles().map { PlayerProfile(it.id(), it.name(), avatarImage(it)) }, activeId())

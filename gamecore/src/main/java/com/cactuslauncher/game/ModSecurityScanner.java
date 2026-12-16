@@ -8,6 +8,12 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
@@ -25,6 +31,12 @@ import java.util.zip.ZipFile;
  * {@code META-INF/jars} or anywhere else in the archive) are scanned recursively within limits.
  */
 public final class ModSecurityScanner {
+    private final Map<String, Report> reports = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Report> eldest) {
+            return size() > 256;
+        }
+    };
+
     private static final int MAX_ENTRIES = 20_000;
     private static final long MAX_CLASS_BYTES = 128L * 1024 * 1024;
     private static final int MAX_SINGLE_CLASS_BYTES = 16 * 1024 * 1024;
@@ -74,6 +86,31 @@ public final class ModSecurityScanner {
         if (!jar.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
             throw new IOException("Проверять можно только JAR-файлы модов.");
 
+        String fingerprint = fingerprint(jar);
+        synchronized (reports) {
+            Report cached = reports.get(fingerprint);
+            if (cached != null) return cached;
+        }
+        Report report = scanContents(jar);
+        if (!fingerprint.equals(fingerprint(jar))) throw new IOException("JAR изменился во время проверки.");
+        synchronized (reports) { reports.put(fingerprint, report); }
+        return report;
+    }
+
+    private static String fingerprint(Path jar) throws IOException {
+        MessageDigest digest;
+        try { digest = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IOException("SHA-256 недоступен.", e); }
+        try (var input = new DigestInputStream(Files.newInputStream(jar, LinkOption.NOFOLLOW_LINKS), digest)) {
+            byte[] buffer = new byte[64 * 1024];
+            while (input.read(buffer) != -1) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Проверка мода отменена.");
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private Report scanContents(Path jar) throws IOException {
         State state = new State();
         scanArchive(jar, "", 0, state);
 

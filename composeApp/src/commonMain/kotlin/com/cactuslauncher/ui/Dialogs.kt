@@ -70,6 +70,7 @@ import com.cactuslauncher.game.GameService
 import com.cactuslauncher.model.MinecraftVersion
 import com.cactuslauncher.model.VersionFilter
 import com.cactuslauncher.model.JavaOptimizationInfo
+import com.cactuslauncher.model.heapLabel
 import com.cactuslauncher.model.LauncherUpdate
 import com.cactuslauncher.model.isValidPlayerName
 import androidx.compose.foundation.lazy.LazyColumn
@@ -421,12 +422,14 @@ fun SettingsDialog(
                                     T(if (settings.automaticMemory) "Авто" else "Вручную", 11, C.accent, lineHeight = 13,
                                         modifier = Modifier.buttonClickNoRipple { settings.automaticMemory = !settings.automaticMemory })
                                 }
-                                T("${settings.memoryGb} ГБ", 15, C.text1, lineHeight = 18)
+                                val memoryMiB = if (settings.automaticMemory) javaOptimizationInfo?.recommendedMemoryMiB
+                                    else (settings.memoryGb * 1024).coerceAtMost(javaOptimizationInfo?.maxMemoryMiB ?: Int.MAX_VALUE)
+                                T(memoryMiB?.let(::heapLabel) ?: "Подбираю…", 15, C.text1, lineHeight = 18)
                             }
                         }
                         MemoryControl(settings.memoryGb, { settings.memoryGb = it; settings.automaticMemory = false },
                             maxGb = javaOptimizationInfo?.maxMemoryGb ?: 16)
-                        javaOptimizationInfo?.let { info -> MemoryWarning(settings.memoryGb, info) }
+                        if (!settings.automaticMemory) javaOptimizationInfo?.let { info -> MemoryWarning(settings.memoryGb, info) }
                         GameRow("Автооптимизация Java") {
                             Switch(settings.autoJavaOptimization) { settings.autoJavaOptimization = it }
                         }

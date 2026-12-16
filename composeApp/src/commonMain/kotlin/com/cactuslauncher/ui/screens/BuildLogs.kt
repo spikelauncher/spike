@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +57,7 @@ fun BuildLogsScreen(
     var query by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
-    val entries = remember(lines, C.dark) { lines.map(::logEntry) }
+    val entries by remember(lines) { derivedStateOf { lines.map(::logEntry) } }
     val filtered = remember(entries, filter, query) {
         val needle = query.trim()
         entries.filter { entry ->
@@ -176,12 +177,18 @@ private data class LogEntry(
     val background: Color,
 )
 
+private val structuredLog = Regex(
+    """^\[([^\]]*?\b\d{2}:\d{2}:\d{2}\b[^\]]*)]\s+\[(?:[^\]]*/)?(ERROR|FATAL|WARN(?:ING)?|INFO|DEBUG|TRACE)]\s*:?[ \t]*(.*)$""",
+    RegexOption.IGNORE_CASE,
+)
+private val logTimestamp = Regex("""\b\d{2}:\d{2}:\d{2}\b""")
+
 private fun logEntry(line: String): LogEntry {
-    val levelMatch = Regex("\\b(ERROR|FATAL|WARN(?:ING)?|INFO|DEBUG|TRACE)\\b", RegexOption.IGNORE_CASE).find(line)
-    val rawLevel = levelMatch?.value?.uppercase() ?: "INFO"
+    val structured = structuredLog.matchEntire(line)
+    val rawLevel = structured?.groupValues?.get(2)?.uppercase() ?: "INFO"
     val level = if (rawLevel == "WARNING") "WARN" else rawLevel
-    val time = Regex("(?<!\\d)\\d{2}:\\d{2}:\\d{2}(?!\\d)").find(line)?.value ?: "--:--:--"
-    val message = levelMatch?.let { line.substring(it.range.last + 1).trimStart(']', ':', ' ') } ?: line
+    val time = structured?.let { logTimestamp.find(it.groupValues[1])?.value } ?: "--:--:--"
+    val message = structured?.groupValues?.get(3) ?: line
     val (levelColor, background) = when (level) {
         "ERROR", "FATAL" -> C.dangerInk to C.dangerSoft
         "WARN" -> C.warningInk to C.warningSoft

@@ -10,9 +10,13 @@ import java.util.zip.ZipFile;
 public final class CrashDiagnosis {
     public record Result(String title, String detail, String evidence, String suspectMod, String confidence, boolean recoverable) {}
 
+    private static final System.Logger LOG = System.getLogger(CrashDiagnosis.class.getName());
     private static final Pattern FRAME = Pattern.compile("\\bat ([\\w$]+(?:\\.[\\w$]+)+)\\(");
     // Match an exception name, not JVM options such as -XX:+ExitOnOutOfMemoryError.
     private static final Pattern MEMORY_ERROR = Pattern.compile("(?i)\\bOutOfMemoryError\\b|\\bjava heap space\\b");
+    private static final Pattern DUPLICATE_ASM = Pattern.compile("(?im)^.*(?:duplicate ASM classes|multiple (?:copies|versions) of ASM|duplicate (?:class )?org[./]objectweb[./]asm[./]).*$");
+    private static final Pattern MOD_DEPENDENCIES = Pattern.compile(
+            "(?im)^.*(?:ModResolutionException|Incompatible mod set|Incompatible mods found|ModLoadingException[^\\r\\n]*missing mandatory dependencies|Missing or unsupported mandatory dependencies|Mod .+ (?:depends on|requires) .+ (?:which is missing|is not installed|which is absent|but (?:only the wrong version|you have no matching version|none (?:is|are) installed|it is missing|the wrong version))).*$");
     public static final String UNKNOWN_TITLE = "Причина не определяется однозначно";
     public static final String NO_LOGS_TITLE = "Запусков для разбора пока нет";
     private static final List<String> LOGS = List.of("logs/latest.log", "logs/cactus-launch.log");
@@ -25,6 +29,9 @@ public final class CrashDiagnosis {
         String title;
         String detail;
         boolean recoverable = false;
+        String diagnosticEvidence = null;
+        Matcher asm = DUPLICATE_ASM.matcher(text);
+        Matcher dependency = MOD_DEPENDENCIES.matcher(text);
         if (MEMORY_ERROR.matcher(text).find()) {
             title = "Не хватило памяти Java";
             detail = "Игре не хватило выделенной памяти. Добавьте память в настройках сборки или закройте тяжёлые программы.";
@@ -38,9 +45,14 @@ public final class CrashDiagnosis {
             title = "Мод собран для другой Java";
             detail = "В логе UnsupportedClassVersionError: какой-то мод или библиотека собраны под другую версию Java.";
             recoverable = true;
-        } else if (lower.contains("modresolutionexception") || lower.contains("incompatible mod set") || lower.contains("depends on")) {
+        } else if (asm.find()) {
+            title = "Найдены дубли классов ASM";
+            detail = "В пути классов есть несколько копий ASM. Переустановите загрузчик и библиотеки сборки. Если ошибка останется, проверьте моды, которые включают ASM в свой JAR.";
+            diagnosticEvidence = asm.group().strip();
+        } else if (dependency.find()) {
             title = "Несовместимость загрузчика или модов";
             detail = "Загрузчик нашёл конфликт зависимостей или неподходящую версию. Сверьте версии Minecraft, " + loader + " и модов.";
+            diagnosticEvidence = dependency.group().strip();
             recoverable = true;
         } else if (lower.contains("mixin apply failed") || lower.contains("mixinapplyerror")) {
             title = "Ошибка применения Mixin";
@@ -65,7 +77,8 @@ public final class CrashDiagnosis {
         detail += " Профиль: Minecraft " + version + ", " + loader + ".";
         ClassMatch match = findModClass(buildRoot.resolve("mods"), text);
         String suspect = match == null ? null : match.fileName();
-        String evidence = firstEvidence(text, lower, match);
+        String evidence = diagnosticEvidence == null ? firstEvidence(text, lower, match)
+                : diagnosticEvidence.substring(0, Math.min(300, diagnosticEvidence.length()));
         String confidence = suspect == null ? "" : "Класс из стека нашёлся в JAR этого мода. Скорее всего, дело в нём, но не наверняка.";
         return new Result(title, detail, evidence, suspect, confidence, recoverable && suspect != null);
     }
@@ -97,7 +110,10 @@ public final class CrashDiagnosis {
 
     private static long modified(Path path) {
         try { return Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toMillis(); }
-        catch (IOException ignored) { return 0; }
+        catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось прочитать время изменения лога: " + path, e);
+            return 0;
+        }
     }
 
     private static List<String> candidateClasses(String text) {
@@ -135,7 +151,9 @@ public final class CrashDiagnosis {
                         }
                     }
                     if (bestRank == 0) return best;
-                } catch (IOException ignored) { }
+                } catch (IOException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Не удалось прочитать JAR при диагностике: " + jar, e);
+                }
             }
             return best;
         }

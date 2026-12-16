@@ -27,7 +27,8 @@ public final class GameMonitor implements Runnable {
     private static final String AGENT_RESOURCE = "fps-agent.jar";
     private static final String STATUS_FILE = "spike-fps.status";
     static final String MEMORY_HINT_FILE = ".spike-memory-hint";
-    private static final long GIB = 1024L * 1024L * 1024L;
+    private static final long MIB = 1024L * 1024L;
+    private static final System.Logger LOG = System.getLogger(GameMonitor.class.getName());
     private static final Set<String> NEVER_LOWER = Set.of("explorer.exe", "dwm.exe", "audiodg.exe", "csrss.exe",
             "svchost.exe", "powershell.exe", "conhost.exe", "obs64.exe", "obs32.exe", "discord.exe", "java.exe",
             "javaw.exe", "taskmgr.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe");
@@ -61,6 +62,7 @@ public final class GameMonitor implements Runnable {
             Files.deleteIfExists(status);
             return List.of("-javaagent:" + jar + "=" + status);
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось подключить FPS-монитор.", e);
             return List.of();
         }
     }
@@ -86,15 +88,25 @@ public final class GameMonitor implements Runnable {
         thread.start();
     }
 
-    public static int memoryHintGb(Path root) {
+    public static int memoryHintMiB(Path root) {
+        Path file = root.resolve(MEMORY_HINT_FILE);
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0;
         try {
-            Path file = root.resolve(MEMORY_HINT_FILE);
-            if (!Files.isRegularFile(file)) return 0;
-            int value = Integer.parseInt(Files.readString(file, StandardCharsets.UTF_8).trim());
-            return value >= 2 && value <= 16 ? value : 0;
+            String text = Files.readString(file, StandardCharsets.UTF_8).trim();
+            int value = text.endsWith("m") ? Integer.parseInt(text.substring(0, text.length() - 1))
+                    : Math.multiplyExact(Integer.parseInt(text), 1024);
+            return value >= 2 && value <= 16 * 1024 ? value : 0;
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось прочитать рекомендацию FPS-монитора: " + file, e);
             return 0;
         }
+    }
+
+    static int nextMemoryHintMiB(long currentHeapBytes, int previousHint, JavaOptimizer.Machine machine) {
+        long current = Math.ceilDiv(currentHeapBytes, MIB);
+        long limit = JavaOptimizer.maxSafeHeapMiB(machine);
+        long wanted = Math.min(limit, current + 2048);
+        return wanted > Math.max(current, previousHint) ? (int) wanted : 0;
     }
 
     @Override
@@ -139,11 +151,13 @@ public final class GameMonitor implements Runnable {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "FPS-монитор завершился с ошибкой.", e);
         } finally {
             if (helper != null) helper.close();
             SystemBoost.restoreIdle();
-            try { Files.deleteIfExists(status); } catch (IOException ignored) { }
+            try { Files.deleteIfExists(status); }
+            catch (IOException e) { LOG.log(System.Logger.Level.DEBUG, "Не удалось удалить статус FPS: " + status, e); }
         }
     }
 
@@ -166,14 +180,14 @@ public final class GameMonitor implements Runnable {
         var causes = new ArrayList<String>();
         Sample last = window.get(window.size() - 1);
         if (memoryStarved(window) && last.heapMax() > 0) {
-            int current = (int) Math.round(last.heapMax() / (double) GIB);
-            int wanted = Math.min(16, current + 2);
-            if (wanted > memoryHintGb(root) && wanted > current) {
-                writeMemoryHint(wanted);
-                causes.add("Java не хватает памяти: занято " + last.heapUsed() / (1024 * 1024) + " из "
-                        + last.heapMax() / (1024 * 1024) + " МБ, сборка мусора съедает " + Math.round(gcShare(window) * 100)
-                        + "% времени. Со следующего запуска сборке будет выделено " + wanted + " ГБ (если память стоит на «Авто»).");
+            String message = "Java не хватает памяти: занято " + last.heapUsed() / MIB + " из "
+                    + last.heapMax() / MIB + " МиБ, сборка мусора занимает " + Math.round(gcShare(window) * 100) + "% времени.";
+            int wanted = nextMemoryHintMiB(last.heapMax(), memoryHintMiB(root), new JavaOptimizer().inspect());
+            if (wanted > 0 && writeMemoryHint(wanted)) {
+                message += " Для режима «Авто» сохранена рекомендация до " + wanted
+                        + " МиБ. Фактический объём зависит от свободной памяти при следующем запуске.";
             }
+            causes.add(message);
         }
         if (!applied.contains("power") && SystemBoost.leavePowerSaver(pid)) {
             applied.add("power");
@@ -240,9 +254,16 @@ public final class GameMonitor implements Runnable {
         return lowered;
     }
 
-    private void writeMemoryHint(int gb) {
-        try { Files.writeString(root.resolve(MEMORY_HINT_FILE), Integer.toString(gb), StandardCharsets.UTF_8); }
-        catch (IOException ignored) { }
+    private boolean writeMemoryHint(int mib) {
+        Path file = root.resolve(MEMORY_HINT_FILE);
+        try {
+            Files.writeString(file, mib + "m", StandardCharsets.UTF_8, java.nio.file.LinkOption.NOFOLLOW_LINKS,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            return true;
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось сохранить рекомендацию FPS-монитора: " + file, e);
+            return false;
+        }
     }
 
     private void log(String message) {
@@ -250,7 +271,8 @@ public final class GameMonitor implements Runnable {
             Path file = root.resolve("logs").resolve("cactus-launch.log");
             String line = "[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "] [Spike FPS] " + message + System.lineSeparator();
             Files.writeString(file, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось записать сообщение FPS-монитора.", e);
         }
     }
 
@@ -315,6 +337,7 @@ public final class GameMonitor implements Runnable {
             if (System.currentTimeMillis() - Files.getLastModifiedTime(status).toMillis() > 5000) return null;
             return parseStatus(Files.readString(status, StandardCharsets.US_ASCII));
         } catch (IOException | RuntimeException e) {
+            LOG.log(System.Logger.Level.DEBUG, "Не удалось прочитать статус FPS: " + status, e);
             return null;
         }
     }

@@ -46,7 +46,7 @@ public final class GhostModeHandoff {
             Process daemon = new ProcessBuilder(command)
                     .directory(Path.of(System.getProperty("user.dir", ".")).toFile())
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.appendTo(logFile.toFile()))
                     .start();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (System.nanoTime() < deadline) {

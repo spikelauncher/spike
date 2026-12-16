@@ -8,4 +8,6 @@ data class JavaOptimizationInfo(
     val graphicsName: String,
     val javaVersion: String,
     val maxMemoryGb: Int = 16,
+    val recommendedMemoryMiB: Int = 4096,
+    val maxMemoryMiB: Int = maxMemoryGb * 1024,
 )

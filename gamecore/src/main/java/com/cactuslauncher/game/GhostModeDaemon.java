@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class GhostModeDaemon {
+    private static final System.Logger LOG = System.getLogger(GhostModeDaemon.class.getName());
+
     private GhostModeDaemon() {}
 
     public static void main(String[] arguments) {
@@ -31,7 +33,7 @@ public final class GhostModeDaemon {
             startupConfirmed = true;
             GameMonitor.start(game, data.gameDirectory(), GameMonitor.statusFileFrom(data.gameCommand()));
             Thread playtime = trackPlaytime(game, data.gameDirectory());
-            writeGameOutput(game, data.logFile());
+            LogTail.capture(game, data.logFile());
             int exitCode = game.waitFor();
             SystemBoost.restoreIdle();
             boolean quickExit = System.nanoTime() - startedNanos < java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
@@ -45,16 +47,19 @@ public final class GhostModeDaemon {
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
         } catch (Exception error) {
+            LOG.log(System.Logger.Level.WARNING, "Ошибка фонового запуска Ghost Mode.", error);
+            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             if (!gameStarted) {
                 try { writeStatus(status, "ERROR " + safeMessage(error)); }
-                catch (IOException ignored) {}
+                catch (IOException e) { LOG.log(System.Logger.Level.WARNING, "Не удалось записать статус Ghost Mode.", e); }
             } else if (!startupConfirmed && game != null) {
                 game.destroyForcibly();
                 try { writeStatus(status, "ERROR " + safeMessage(error)); }
-                catch (IOException ignored) {}
+                catch (IOException e) { LOG.log(System.Logger.Level.WARNING, "Не удалось записать статус Ghost Mode.", e); }
             }
         } finally {
-            try { Files.deleteIfExists(handoff); } catch (IOException ignored) {}
+            try { Files.deleteIfExists(handoff); }
+            catch (IOException e) { LOG.log(System.Logger.Level.WARNING, "Не удалось удалить данные Ghost Mode.", e); }
         }
     }
 
@@ -68,7 +73,9 @@ public final class GhostModeDaemon {
                 Files.deleteIfExists(marker);
                 ModBackups.confirmLatest(buildFolder);
             }
-        } catch (IOException ignored) {}
+        } catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось записать результат запуска Ghost Mode.", e);
+        }
     }
 
     /** Counts play time like the launcher does, since the launcher is closed while Ghost Mode runs. */
@@ -77,12 +84,12 @@ public final class GhostModeDaemon {
         Thread thread = new Thread(() -> {
             try {
                 while (!game.waitFor(Playtime.CHECKPOINT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                    try { session.checkpoint(System.currentTimeMillis()); } catch (IOException ignored) { /* Try again next time. */ }
+                    try { session.checkpoint(System.currentTimeMillis()); } catch (IOException e) { LOG.log(System.Logger.Level.WARNING, "Не удалось сохранить время игры.", e); }
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                try { session.stop(System.currentTimeMillis()); } catch (IOException ignored) {}
+                try { session.stop(System.currentTimeMillis()); } catch (IOException e) { LOG.log(System.Logger.Level.WARNING, "Не удалось сохранить итоговое время игры.", e); }
             }
         }, "cactus-ghost-playtime");
         thread.setDaemon(true);
@@ -125,24 +132,6 @@ public final class GhostModeDaemon {
         byte[] bytes = input.readNBytes(length);
         if (bytes.length != length) throw new IOException("Данные Ghost Mode повреждены.");
         return new String(bytes, StandardCharsets.UTF_8);
-    }
-
-    private static void writeGameOutput(Process game, Path logFile) throws InterruptedException {
-        try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(game.getInputStream(), StandardCharsets.UTF_8));
-             var writer = Files.newBufferedWriter(logFile, StandardCharsets.UTF_8,
-                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND,
-                     java.nio.file.StandardOpenOption.WRITE)) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.toLowerCase(java.util.Locale.ROOT).contains("multiplayer is disabled")) continue;
-                writer.write(line);
-                writer.newLine();
-                writer.flush();
-            }
-        } catch (IOException ignored) {
-            try { game.getInputStream().transferTo(java.io.OutputStream.nullOutputStream()); }
-            catch (IOException ignoredAgain) {}
-        }
     }
 
     private static void writeStatus(Path status, String value) throws IOException {

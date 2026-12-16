@@ -14,6 +14,28 @@ class CrashDiagnosisTest {
     }
 
     @Test
+    void diagnosesDuplicateAsmWithSpecificEvidence() throws Exception {
+        var result = diagnose("""
+                [main/INFO]: Initializing
+                java.lang.IllegalStateException: duplicate ASM classes found on the classpath
+                at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:124)
+                """);
+        assertEquals("Найдены дубли классов ASM", result.title());
+        assertTrue(result.evidence().contains("duplicate ASM classes"));
+        assertFalse(result.recoverable());
+    }
+
+    @Test
+    void onlyResolutionFailuresAreClassifiedAsModConflicts() throws Exception {
+        assertEquals(CrashDiagnosis.UNKNOWN_TITLE, diagnose("[main/INFO]: Foo depends on Bar and initialized normally.").title());
+        var result = diagnose("[main/ERROR]: Mod 'Foo' depends on Bar, which is missing!");
+        assertEquals("Несовместимость загрузчика или модов", result.title());
+        assertTrue(result.evidence().contains("which is missing"));
+        assertEquals("Несовместимость загрузчика или модов",
+                diagnose("net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible!\nCaused by: ModResolutionException").title());
+    }
+
+    @Test
     void graphicsFailureIsNotMistakenForMemoryFailureBecauseOfJvmOptions() throws Exception {
         var result = diagnose("Настройки запуска Java: heap=6 ГБ, флаги=-XX:+ExitOnOutOfMemoryError\n"
                 + "Window$WindowInitFailed: No supported graphics backend was found.\n"

@@ -158,7 +158,6 @@ fun App(
     LaunchedEffect(Unit) { builds.operation({ game.builds() }) }
     // Effect keys below are built once per data change, not on every recomposition of the root.
     val buildIds by remember { derivedStateOf { builds.builds.map { it.id } } }
-    val installedModFiles = remember(mods.installedMods) { mods.installedMods.map { it.fileName } }
     val projectIcons = remember(mods.projects) { mods.projects.map { it.id to it.iconUrl } }
     val projectDescriptions = remember(mods.projects) { mods.projects.map { it.id to it.description } }
 
@@ -168,8 +167,11 @@ fun App(
     LaunchedEffect(navigation.dest, builds.loaded, mods.selectedBuildId, mods.reloadKey) {
         if (navigation.dest == Dest.Mods && builds.loaded) mods.loadInstalled()
     }
-    LaunchedEffect(mods.installedModsBuildId, installedModFiles, mods.reloadKey, preferences.modAntivirusEnabled) {
-        mods.scanSecurity()
+    LaunchedEffect(navigation.dest, mods.selectedBuildId) {
+        if (navigation.dest == Dest.Mods) mods.watchInstalled()
+    }
+    LaunchedEffect(navigation.dest, mods.installedModsBuildId, mods.installedMods, mods.reloadKey, preferences.modAntivirusEnabled) {
+        if (navigation.dest == Dest.Mods) mods.scanSecurity()
     }
     LaunchedEffect(mods.installedModsBuildId, mods.installedMods, mods.reloadKey) { mods.checkProblems() }
     LaunchedEffect(navigation.dest, builds.loaded, buildIds) {
@@ -233,19 +235,23 @@ fun App(
 
     val selectedInstalledMods = mods.selectedInstalledMods
     val selectedBuildId = mods.selectedBuildId
-    val securityReportsByProject = remember(selectedInstalledMods, selectedBuildId, mods.securityReports) {
+    val securityReports = mods.securityReports.toMap()
+    val scanningFiles = mods.scanningFiles.toList()
+    val failedTranslations = mods.failedTranslationIds.toList()
+    val installErrorSnapshot = mods.installErrors.toMap()
+    val securityReportsByProject = remember(selectedInstalledMods, selectedBuildId, securityReports) {
         selectedInstalledMods.mapNotNull { mod ->
             mod.projectId.takeIf(String::isNotBlank)?.let { projectId ->
-                mods.securityReports["$selectedBuildId:${mod.fileName}"]?.let { projectId to it }
+                securityReports["$selectedBuildId:${mod.fileName}"]?.let { projectId to it }
             }
         }.toMap()
     }
-    val scanningSecurityProjects = remember(selectedInstalledMods, selectedBuildId, mods.scanningFiles) {
+    val scanningSecurityProjects = remember(selectedInstalledMods, selectedBuildId, scanningFiles) {
         selectedInstalledMods.filter {
-            "$selectedBuildId:${it.fileName}" in mods.scanningFiles
+            "$selectedBuildId:${it.fileName}" in scanningFiles
         }.mapNotNull { it.projectId.takeIf(String::isNotBlank) }.toSet()
     }
-    val failedTranslationIds = remember(mods.failedTranslationIds) { mods.failedTranslationIds.toSet() }
+    val failedTranslationIds = remember(failedTranslations) { failedTranslations.toSet() }
     val installedProjectIds = remember(selectedInstalledMods) {
         selectedInstalledMods.mapNotNull { it.projectId.takeIf(String::isNotBlank) }.toSet()
     }
@@ -256,8 +262,8 @@ fun App(
     val queuePositions = remember(queuedProjectIds) {
         queuedProjectIds.mapIndexed { index, projectId -> projectId to index + 1 }.toMap()
     }
-    val installErrors = remember(mods.installErrors, selectedBuildId) {
-        mods.installErrors.filterKeys { it.startsWith("$selectedBuildId:") }
+    val installErrors = remember(installErrorSnapshot, selectedBuildId) {
+        installErrorSnapshot.filterKeys { it.startsWith("$selectedBuildId:") }
             .mapKeys { it.key.substringAfter(':') }
     }
     val installQueueCount = remember(installQueueSnapshot, selectedBuildId, mods.activeInstall) {

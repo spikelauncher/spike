@@ -52,11 +52,22 @@ class GameMonitorTest {
 
     @Test
     void readsMemoryHint() throws Exception {
-        assertEquals(0, GameMonitor.memoryHintGb(temp));
+        assertEquals(0, GameMonitor.memoryHintMiB(temp));
         Files.writeString(temp.resolve(GameMonitor.MEMORY_HINT_FILE), "6");
-        assertEquals(6, GameMonitor.memoryHintGb(temp));
+        assertEquals(6144, GameMonitor.memoryHintMiB(temp));
+        Files.writeString(temp.resolve(GameMonitor.MEMORY_HINT_FILE), "1536m");
+        assertEquals(1536, GameMonitor.memoryHintMiB(temp));
         Files.writeString(temp.resolve(GameMonitor.MEMORY_HINT_FILE), "99");
-        assertEquals(0, GameMonitor.memoryHintGb(temp));
+        assertEquals(0, GameMonitor.memoryHintMiB(temp));
+    }
+
+    @Test
+    void memoryHintRespectsPhysicalCapAndExistingRecommendation() {
+        var machine = new JavaOptimizer.Machine(1024 * MB, 512 * MB, 2, "CPU", "GPU", "21");
+        assertEquals(512, GameMonitor.nextMemoryHintMiB(384 * MB, 0, machine));
+        assertEquals(0, GameMonitor.nextMemoryHintMiB(512 * MB, 0, machine));
+        assertEquals(0, GameMonitor.nextMemoryHintMiB(384 * MB, 512, machine));
+        assertEquals(256, JavaOptimizer.plan(machine, 21, 4, true, true, 512, 0, 0).heapMiB());
     }
 
     @Test

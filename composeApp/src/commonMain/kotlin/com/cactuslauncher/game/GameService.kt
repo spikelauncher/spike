@@ -89,6 +89,7 @@ interface GameService {
     suspend fun setServerIcon(id: String, index: Int, expectedIp: String, favicon: String)
     /** Server List Ping with a short timeout; throws when the server does not answer. */
     suspend fun pingServer(address: String): com.cactuslauncher.model.ServerStatus
+    fun watchModFiles(id: String): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun scanInstalledMod(id: String, fileName: String): com.cactuslauncher.model.ModSecurityReport
     suspend fun searchMods(id: String, query: String, offset: Int): List<com.cactuslauncher.model.ModrinthProject>
     suspend fun installMod(id: String, projectId: String)

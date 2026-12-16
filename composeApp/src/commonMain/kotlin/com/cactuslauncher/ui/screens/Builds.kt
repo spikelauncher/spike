@@ -139,7 +139,7 @@ fun BuildManageScreen(build: LauncherBuild, busy: Boolean = false, running: Bool
         error?.let { T(it, 14, C.danger, lineHeight = 20) }
 
         when (tab) {
-            0 -> OverviewTab(build, if (automaticMemory) javaPlan?.heapGb ?: memoryGb else memoryGb, automaticMemory, onOpenMods)
+            0 -> OverviewTab(build, javaPlan?.heapLabel ?: "$memoryGb ГБ", automaticMemory, onOpenMods)
             2 -> PacksTab(resourcePacks, resourcePacksLoading, resourcePacksError, onImportResourcePack, onToggleResourcePack, onOpenResourcePacks, onRefreshResourcePacks)
             else -> BuildSettingsTab(build, busy, memoryGb, automaticMemory, javaPlan, javaPlanLoading, javaOptimizationInfo, onMemoryChange, onAutomaticMemoryChange, onIcon, onRename, onDelete, onOpenFolder, onAutoUpdateMods, lastModUpdate, rollingBackMods, onRollbackMods, snapshots, snapshotsLoading, snapshotsBusy, snapshotsError, running, onCreateSnapshot, onRestoreSnapshot)
         }
@@ -179,7 +179,7 @@ private fun SnapshotPanel(snapshots: List<BuildSnapshot>, loading: Boolean, busy
 }
 
 @Composable
-private fun ColumnScope.OverviewTab(build: LauncherBuild, memoryGb: Int, automaticMemory: Boolean, onOpenMods: () -> Unit) {
+private fun ColumnScope.OverviewTab(build: LauncherBuild, heapLabel: String, automaticMemory: Boolean, onOpenMods: () -> Unit) {
     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(
             Modifier
@@ -194,7 +194,7 @@ private fun ColumnScope.OverviewTab(build: LauncherBuild, memoryGb: Int, automat
             T("Сведения", 17, C.text1, FontWeight.Medium, lineHeight = 21)
             InfoLine("Версия", build.version)
             InfoLine("Загрузчик", build.loader)
-            InfoLine("Память", "$memoryGb ГБ${if (automaticMemory) ", авто" else ""}")
+            InfoLine("Память", "$heapLabel${if (automaticMemory) ", авто" else ""}")
             InfoLine("Последний запуск", build.lastPlayed)
             InfoLine("Время в игре", build.playtime.ifBlank { "Пока не считалось" })
         }
@@ -291,13 +291,7 @@ private fun ColumnScope.PacksTab(packs: List<InstalledResourcePack>, loading: Bo
 
 @Composable
 private fun ColumnScope.BuildSettingsTab(build: LauncherBuild, busy: Boolean, memoryGb: Int, automaticMemory: Boolean, javaPlan: JavaOptimizationPlan?, javaPlanLoading: Boolean, javaOptimizationInfo: JavaOptimizationInfo?, onMemoryChange: (Int) -> Unit, onAutomaticMemoryChange: (Boolean) -> Unit, onIcon: (String) -> Unit, onRename: (String) -> Unit, onDelete: (Boolean) -> Unit, onOpenFolder: () -> Unit, onAutoUpdateMods: (Boolean) -> Unit, lastModUpdate: ModUpdateBackup?, rollingBackMods: Boolean, onRollbackMods: () -> Unit, snapshots: List<BuildSnapshot>, snapshotsLoading: Boolean, snapshotsBusy: Boolean, snapshotsError: String?, running: Boolean, onCreateSnapshot: () -> Unit, onRestoreSnapshot: (String) -> Unit) {
-    val jvmArguments = remember(javaPlan) {
-        javaPlan?.let { plan ->
-            (listOf("-Xmx${plan.heapGb}G") + plan.arguments.filterNot {
-                it.startsWith("-Xmx") || it.startsWith("-XX:MaxRAMPercentage=")
-            }).distinctBy(::jvmArgumentKey)
-        }.orEmpty()
-    }
+    val jvmArguments = remember(javaPlan) { javaPlan?.arguments?.distinctBy(::jvmArgumentKey).orEmpty() }
     var argumentIndex by remember(build.id) { mutableIntStateOf(0) }
     LaunchedEffect(jvmArguments) {
         argumentIndex = 0
@@ -364,13 +358,13 @@ private fun ColumnScope.BuildSettingsTab(build: LauncherBuild, busy: Boolean, me
                             T(if (automaticMemory) "Авто" else "Вручную", 11, C.accent, lineHeight = 13,
                                 modifier = Modifier.buttonClickNoRipple { onAutomaticMemoryChange(!automaticMemory) })
                         }
-                        T("${javaPlan?.heapGb ?: memoryGb} ГБ", 15, C.text1, lineHeight = 18)
+                        T(javaPlan?.heapLabel ?: "$memoryGb ГБ", 15, C.text1, lineHeight = 18)
                     }
                 }
-                val shownMemoryGb = if (automaticMemory) javaPlan?.heapGb ?: memoryGb else memoryGb
+                val shownMemoryGb = if (automaticMemory) javaPlan?.heapMiB?.div(1024)?.coerceAtLeast(2) ?: memoryGb else memoryGb
                 val maxMemoryGb = (javaOptimizationInfo?.maxMemoryGb ?: 16).coerceIn(2, 16)
                 MemoryControl(shownMemoryGb, onMemoryChange, maxGb = maxMemoryGb, enabled = !busy)
-                javaOptimizationInfo?.let { info -> MemoryWarning(shownMemoryGb, info) }
+                if (!automaticMemory) javaOptimizationInfo?.let { info -> MemoryWarning(shownMemoryGb, info) }
             }
             Row(
                 Modifier.fillMaxWidth().softShadow(RoundedCornerShape(16.dp), elevation = 8.dp, color = Color(0x14000000))

@@ -295,7 +295,9 @@ class BuildsState(
                     return@launch
                 }
                 if (preferences.ghostMode) {
-                    try { game.savePreferences(preferences.snapshot(true)) } catch (_: Exception) { }
+                    try { game.savePreferences(preferences.snapshot(true)) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { game.reportError("ghost-preferences-save", e) }
                 }
                 val enteredGhostMode = game.launchBuild(
                     build.id, preferences.memoryGb, profiles.launchAuthServer,
@@ -311,6 +313,7 @@ class BuildsState(
                 refresh()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                game.reportError("launch-build", e)
                 messages.launchFailureRollback = try {
                     game.lastModUpdate(build.id)?.confirmed == false
                 } catch (ce: CancellationException) { throw ce } catch (err: Exception) { game.reportError("mod-backups", err); false }
@@ -337,7 +340,10 @@ class BuildsState(
             problem.installId?.let { slug ->
                 try { kotlinx.coroutines.withTimeoutOrNull(5000) { game.findModrinthProject(build.id, slug) } }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { null }
+                catch (e: Exception) {
+                    messages.backgroundFailure("mod-dependency-lookup", "", e, visible = false)
+                    null
+                }
             }
         }
         return LaunchWarning(build.id, text, install)
